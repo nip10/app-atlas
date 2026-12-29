@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parse, stringify } from 'yaml'
 import { z } from 'zod'
+import { prepareGuides } from './guides.ts'
 
 export const slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
 const label = z.string().trim().min(1)
@@ -140,8 +141,46 @@ export function changed(p: Project, base = 'HEAD') {
   return affected(p, (diff + added).split('\0').filter(Boolean))
 }
 
-export function initialize(root: string, project?: string) {
+export function initialize(root: string, project?: string, preset?: string) {
+  if (preset !== undefined && (preset !== 'wondermoney' || project !== undefined))
+    throw new Error('Use --preset wondermoney by itself.')
+
+  const updateGuides = prepareGuides(root)
   const dir = join(root, '.atlas')
+  const configCreated = !existsSync(join(dir, 'config.yaml'))
+  const todos: string[] = []
+  if (configCreated) {
+    if (preset === 'wondermoney') {
+      if (existsSync(dir)) throw new Error('Keeping existing ' + dir)
+      cpSync(join(import.meta.dirname, '../examples/wondermoney/.atlas'), dir, {
+        recursive: true,
+        errorOnExist: true,
+        force: false,
+      })
+      todos.push('Verify local server URL, language and signed-out test builds before capture.')
+    } else {
+      todos.push(...scaffold(root, dir, project))
+    }
+  }
+
+  const { config, profiles, journeys } = loadProject(root)
+  const requested = project ?? preset
+  if (requested !== undefined && requested !== config.project)
+    throw new Error('Already present, keeping project ' + config.project)
+  const updatedGuides = updateGuides()
+  return {
+    dir,
+    project: config.project,
+    profiles,
+    journeys,
+    configCreated,
+    updatedGuides,
+    todos,
+    nextSteps: [...todos, 'Check local tools, servers and devices with atlas doctor --live --json.'],
+  }
+}
+
+function scaffold(root: string, dir: string, project?: string) {
   const name = slug.parse(
     project ??
       basename(root)
@@ -200,5 +239,5 @@ export function initialize(root: string, project?: string) {
     steps: [{ on: 'app', screen: 'start' }],
   })
   put('parity.yaml', {})
-  return { project: name, dir, profiles: Object.keys(config.profiles), todos }
+  return todos
 }

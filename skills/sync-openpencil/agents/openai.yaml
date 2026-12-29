@@ -1,4 +1,4 @@
 interface:
   display_name: "Sync OpenPencil"
-  short_description: "Build OpenPencil journey and parity boards from a run"
-  default_prompt: "Use $sync-openpencil to generate OpenPencil boards from the chosen App Atlas run and verify the outputs."
+  short_description: "Verify coverage and guide users to their boards"
+  default_prompt: "Use $sync-openpencil to build and verify my boards, explain gaps and show me which file to open."

@@ -1,4 +1,4 @@
 interface:
   display_name: "Capture Screens"
-  short_description: "Collect screenshots and UI trees with App Atlas"
-  default_prompt: "Use $capture-screens to capture the requested journey on the available test profiles and return the run ID."
+  short_description: "Check prerequisites and guide reproducible captures"
+  default_prompt: "Use $capture-screens to check my requested profiles, capture available screens and tell me what is still missing."

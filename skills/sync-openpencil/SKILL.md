@@ -1,8 +1,18 @@
 ---
 name: sync-openpencil
-description: Use to generate or refresh App Atlas journey and parity boards in OpenPencil from captured screens, without an active editor session.
+description: Guide generation and verification of OpenPencil journey and parity boards from App Atlas. Use to refresh a canvas, locate board files or diagnose missing screens without an active editor session.
 ---
 
-Check the run ID with atlas runs --json and confirm its scope with atlas compare --run ID --json. Use atlas sync --run ID --json and read the returned paths. Partial runs get separate folders. Use --out DIR for a separate review copy. If the CLI refuses to replace an edited board, keep the user's changes and choose a fresh directory.
+## Check the inputs
 
-Run openpencil tree FILE for both .jam files. Check each screen and its platform label and verify connectors between consecutive screens. Return the exact paths, coverage, run ID and any missing steps. Treat generated boards as replaceable. Keep freeform design work in exploration.fig. Do not commit .jam, .fig, reports or raw captures.
+Confirm the project root. Resolve the requested capture with `atlas runs --json` and inspect `atlas compare --run ID --json`. Check the intended journeys and profiles against actual coverage. A failed or skipped capture has no new boards to sync. If no appropriate run exists, use `capture-screens` or give its first concrete prerequisite. If a partial board would be useful, state which profiles or steps will be absent.
+
+## Generate and verify
+
+Run `atlas sync --run ID --json` with the verified ID and use the exact paths returned. Partial runs get separate folders. If a board contains edits, preserve it and use `--out DIR` with a fresh review folder. Keep screenshots, reports, .jam and .fig files out of Git.
+
+Run `openpencil tree FILE` for both generated files. Verify screen labels, profile coverage and connectors between consecutive screens. A one-screen journey has no connecting arrows. If a tool is unavailable, check the local App Atlas installation and PATH. Distinguish files created from files you could verify.
+
+## Guide the user
+
+Link the actual files and name the run. Explain that `journeys.jam` shows navigation, `parity.jam` compares platforms and `exploration.fig` holds manual work. Recommend which file to open first for this task. Call out missing states or profiles, and give the next concrete capture or repair step if needed. For design work use `explore-design` with a separate copy. A user who only wants the boards needs no further setup after successful verification.

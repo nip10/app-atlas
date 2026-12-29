@@ -1,10 +1,18 @@
 ---
 name: explore-design
-description: Use to explore design directions, flows and layout alternatives in OpenPencil using App Atlas screenshots as references, separately from generated boards.
+description: Guide design exploration, flow changes and layout alternatives in OpenPencil using App Atlas screenshots as references. Use to choose between options or explain what is needed to preview a design.
 ---
 
-Read project design guidance, the requested brief and the latest relevant Atlas report. Verify the target checkout, journey and platform. Locate exploration.fig from atlas sync output or the project's design folder. Preserve manual work. Create a uniquely named working copy before editing. Keep screenshots as references and build editable layout and text for proposed changes.
+## Establish the starting point
 
-Inspect openpencil --help and openpencil tree FILE before editing. Use the installed CLI's supported file commands or an explicitly connected OpenPencil MCP session targeting the verified document. Never assume the active editor belongs to this project. Leave journeys.jam and parity.jam alone.
+Read the brief, project design guides and relevant Atlas report. Confirm the checkout, journey, platform and smallest supported width. State which references are available and which screens or constraints are missing. If evidence is needed, use `capture-screens` or `review-parity`. A standalone concept can proceed with clearly stated assumptions.
 
-Show the same task and data across web and native. Use platform conventions, explain tradeoffs and verify the proposed design at the smallest supported width. Export a preview with openpencil export FILE -f png -o PREVIEW.png and inspect it. Return the working file and preview paths with the design rationale.
+Locate `exploration.fig` using previous sync output or the project's design directory. If missing and a capture exists, use `sync-openpencil` to create the starting file. Preserve manual work. Create a uniquely named working copy before editing. Leave `journeys.jam` and `parity.jam` alone.
+
+## Explore and guide
+
+Inspect `openpencil --help` and `openpencil tree FILE`. Use supported file commands or an explicitly connected OpenPencil MCP session targeting the verified document. Never assume the active editor belongs to this project. If editing is blocked, explain exactly which file or capability is missing and how to obtain it. Continue any useful review that is in scope.
+
+Keep screenshots as references. Build editable layouts and text, matching tasks and data across platforms. Explain tradeoffs, recommend an option and verify it at the smallest supported width. Export with `openpencil export FILE -f png -o PREVIEW.png` and inspect the preview.
+
+Give the user links to the working file and preview. Explain what changed, what remains unverified and which decision matters next. If a decision is needed, ask one focused question with a recommendation. Otherwise identify the next implementation or verification step using the real screen and paths. If the requested exploration is complete, say so.

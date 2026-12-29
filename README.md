@@ -21,9 +21,11 @@ The demo starts a temporary local site, follows the savings journey at two brows
 
 ## Add a product
 
-From its repository root, run `atlas init --name my-app` once. The initializer detects common Vite, Next.js, Expo and React Native layouts. Review IDs, deep-link schemes, URLs and landmarks. Dynamic app config stays unevaluated. For the WonderMoney checkout, use `atlas init --preset wondermoney` instead. It pairs the English web login with native sign-in and stops before entering credentials. It assumes an existing server account, password login enabled and signed-out test clients.
+From its repository root, run `atlas init --name my-app`. The initializer detects common Vite, Next.js, Expo and React Native layouts. Review IDs, deep-link schemes, URLs and landmarks. Dynamic app config stays unevaluated. For the WonderMoney checkout, use `atlas init --preset wondermoney` instead. It pairs the English web login with native sign-in and stops before entering credentials. It assumes an existing server account, password login enabled and signed-out test clients.
 
-Commit the product's `.atlas/` YAML. Keep credentials, raw trees, captures and design files outside Git. Only run trusted flows against test data. Trazo steps can interact with the app.
+Both forms of `atlas init` create or refresh a managed App Atlas section in the project's root `AGENTS.md` and `CLAUDE.md`. This tells agents when to select each skill and how to explain the next step. To upgrade an existing project, rerun `atlas init` from its root. It retains your YAML and all text outside the `BEGIN:app-atlas` and `END:app-atlas` comments. Keep local additions outside that pair. The JSON result includes `configCreated`, `updatedGuides` and `nextSteps`. The installer links skills once per machine, and init writes the project guidance.
+
+Commit the product's `.atlas/` YAML and the two agent guides. Keep credentials, raw trees, captures and design files outside Git. Only run trusted flows against test data. Trazo steps can interact with the app.
 
 ```yaml
 # .atlas/config.yaml
@@ -79,6 +81,7 @@ Start each local web server yourself. Boot dedicated simulators or emulators and
 
 ```sh
 atlas doctor --json
+atlas doctor --live --profile desktop,phone --json
 atlas capture --profile desktop,phone --journey orders --json
 atlas capture --ios "$IOS_UDID" --android "$ANDROID_SERIAL" --json
 atlas runs --json
@@ -89,7 +92,8 @@ atlas sync --run "$RUN_ID" --json
 
 Use the `id` returned by capture for `RUN_ID`. Omitting `--run` selects the latest completed run in this checkout, including partial runs. Every command accepts `--root DIR` and `--json`. A skipped capture has no run ID. Stop there to avoid reviewing stale evidence.
 
-- **Doctor** validates flow syntax, references, required tool availability and Maestro compatibility. Verify the app state, server, build, devices and landmarks separately.
+- **Doctor** validates flow syntax, references, required tool availability and Maestro compatibility. Add `--live` for local checks. It tests loopback TCP ports and looks for the configured app on booted iOS simulators and connected Android emulators. It never launches an app or chooses a device. Remote URLs are left unchecked. A listening port may belong to another checkout. Confirm the test data, correct build, URL and app state before capturing.
+- **Next steps** appear in `nextSteps` on init, doctor and capture. A live check returns a nonzero exit if a selected profile is missing or unchecked. Read `checks` to see why and narrow `--profile` to the intended targets. A successful capture returns commands with the exact run ID. A skipped capture explains how to retry.
 - **Capture** runs [Trazo](https://github.com/sivefunc/trazo) through Playwright for web and Maestro for native. A manifest records the branch, commit and dirty state. Failed runs stay out of history.
 - **Compare** checks normalized exact text or IDs against each screen's current rules. It also suggests differences between recognized interactive roles. A match can be hidden or disabled. Missing text can reflect localization or an alternate control. Inspect the screenshots and verify the behavior. The CLI uses no model API.
 - **Report** embeds the capture images into a standalone HTML file with filtering and zoom. Treat the file as sensitive. Pass `--baseline OLD_ID` to compare or report for same-profile image byte changes and a previous-image view. Changes in resolution, data and encoding can all change bytes.
@@ -127,6 +131,8 @@ The default base is HEAD. Source mappings are files or directory prefixes relati
 | [review-parity](skills/review-parity/SKILL.md) | Inspect cross-platform inconsistencies and explain impact |
 | [sync-openpencil](skills/sync-openpencil/SKILL.md) | Refresh generated boards and verify their contents |
 | [explore-design](skills/explore-design/SKILL.md) | Try alternatives in a separate editable design |
+
+Each skill explains what was verified, what is missing and which action will help next. For guidance without changing the project, ask “Use discover-journeys to show which screens and platforms we have covered and what to run next.” The agent should use the current project, profile names and run history to answer.
 
 A useful first request in a product checkout is “Use discover-journeys to map sign-in, capture desktop and iOS, review parity and generate the OpenPencil boards. Use the local seeded account and the dedicated simulator.”
 

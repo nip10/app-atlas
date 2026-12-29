@@ -77,7 +77,7 @@ test('changed journeys cover untracked files and fall back for shared or unmappe
     assert.deepEqual(affected(p, [f]), p.journeys)
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root })
   git('init', '-q')
-  git('add', '.atlas')
+  git('add', '.atlas', 'AGENTS.md', 'CLAUDE.md')
   git(
     '-c',
     'user.name=Atlas',
@@ -144,6 +144,10 @@ test('pair by state, tolerate native role changes, keep incomplete runs out of h
 test('real browser capture, review filters, OpenPencil round trip and edit protection', async () => {
   const demo = invoke(sandbox, 'demo')
   assert.equal(demo.capture.shots, 4)
+  assert.deepEqual(demo.capture.nextSteps, [
+    'atlas compare --run ' + demo.capture.id + ' --json',
+    'atlas report --run ' + demo.capture.id + ' --json',
+  ])
   const p = loadProject(demo.root)
   const review = compare(p)
   assert.equal(review.missing, 1)

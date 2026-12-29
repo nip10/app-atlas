@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util'
-import { cpSync, existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { initialize, loadProject } from './project.ts'
 import { capture, doctor } from './integrations/trazo.ts'
@@ -9,8 +9,8 @@ import { report } from './report.ts'
 
 const help = `App Atlas · capture a journey and compare its screens
 
-  atlas init [--name slug | --preset wondermoney]
-  atlas doctor [--profile desktop,phone]
+  atlas init [--name slug | --preset wondermoney]   Set up .atlas and refresh AGENTS.md and CLAUDE.md
+  atlas doctor [--profile desktop,phone] [--live]   Check local ports and native test builds with --live
   atlas device --ios UDID | --android SERIAL -- open APP_ID
   atlas capture [--journey account] [--profile desktop,ios] [--ios UDID] [--android SERIAL]
                 [--changed [--base main]]
@@ -37,6 +37,7 @@ async function main() {
     options: {
       json: bool,
       root: str,
+      live: bool,
       name: str,
       preset: str,
       profile: str,
@@ -55,7 +56,7 @@ async function main() {
     throw new Error('Unexpected arguments ' + positionals.join(' '))
   const allowed: Record<string, string[]> = {
     init: ['name', 'preset'],
-    doctor: ['profile'],
+    doctor: ['profile', 'live'],
     device: ['ios', 'android'],
     capture: ['profile', 'journey', 'ios', 'android', 'base', 'changed'],
     runs: [],
@@ -69,23 +70,7 @@ async function main() {
     if (!['root', 'json', ...allowed[command]].includes(key))
       throw new Error('Unexpected --' + key + ' for ' + command)
   const root = resolve(v.root ?? '.')
-  if (command === 'init') {
-    if (v.preset === undefined) return initialize(root, v.name)
-    if (v.preset !== 'wondermoney' || v.name !== undefined)
-      throw new Error('Use --preset wondermoney by itself.')
-    const dir = join(root, '.atlas')
-    if (existsSync(dir)) throw new Error('Keeping existing ' + dir)
-    cpSync(join(import.meta.dirname, '../examples/wondermoney/.atlas'), dir, {
-      recursive: true,
-      errorOnExist: true,
-      force: false,
-    })
-    return {
-      dir,
-      project: v.preset,
-      todos: ['Verify local server URL, language and signed-out test builds before capture.'],
-    }
-  }
+  if (command === 'init') return initialize(root, v.name, v.preset)
   if (command === 'demo') {
     const { demo } = await import('./demo.ts')
     const { p, result } = await demo()
@@ -96,7 +81,7 @@ async function main() {
   const p = loadProject(root)
   switch (command) {
     case 'doctor': {
-      const result = await doctor(p, v.profile)
+      const result = await doctor(p, v.profile, v.live)
       if (!result.ok) process.exitCode = 1
       return result
     }

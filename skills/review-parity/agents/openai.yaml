@@ -1,4 +1,4 @@
 interface:
   display_name: "Review Parity"
-  short_description: "Review web and native screens against expected actions"
-  default_prompt: "Use $review-parity to compare the latest aligned screens and verify candidate gaps from their screenshots."
+  short_description: "Explain coverage gaps and prioritize the next fix"
+  default_prompt: "Use $review-parity to verify differences, identify missing evidence and recommend the next fix or capture."

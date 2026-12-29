@@ -6,6 +6,7 @@ import { stringify, parse } from 'yaml'
 import sharp from 'sharp'
 import { chromium } from 'playwright'
 import { changed, select, read, type Project } from '../project.ts'
+import { guidance, needsNativeConfig } from '../readiness.ts'
 import { atomic, lock, newRun, runDir, type Shot } from '../runs.ts'
 
 const modules = join(import.meta.dirname, '../../node_modules')
@@ -71,16 +72,13 @@ async function trazo(p: Project, config: string, args: string[]) {
   return JSON.parse(proc.stdout)
 }
 
-async function validate(p: Project, names: string[], journeys: string[]) {
+async function validate(p: Project, names: string[], journeys: string[], allowPlaceholders = false) {
   const config = configure(p, names[0], join(p.storage, 'config'))
   const check = await trazo(p, config, ['validate'])
   if (!check.ok) throw new Error(JSON.stringify(check.diagnostics))
   for (const name of names) {
     const profile = p.config.profiles[name]
-    if (
-      profile.platform !== 'web' &&
-      (profile.appId === 'com.example.app' || profile.scheme === 'example')
-    )
+    if (!allowPlaceholders && needsNativeConfig(profile))
       throw new Error('Set the appId and scheme for ' + name + ' in .atlas/config.yaml')
     const flows = journeys.map((j) => flowFor(p, j, name))
     if (new Set(flows).size !== flows.length)
@@ -94,9 +92,9 @@ async function validate(p: Project, names: string[], journeys: string[]) {
   return check
 }
 
-export async function doctor(p: Project, filter?: string) {
+export async function doctor(p: Project, filter?: string, live = false) {
   const names = select(p.profiles, filter)
-  const validation = await validate(p, names, p.journeys)
+  const validation = await validate(p, names, p.journeys, live)
   const platforms = names.map((k) => p.config.profiles[k].platform)
   const installed = (tool: string) => spawnSync('which', [tool], { stdio: 'ignore' }).status === 0
   const required: Record<string, boolean> = {}
@@ -120,8 +118,16 @@ export async function doctor(p: Project, filter?: string) {
       JSON.parse(read(join(modules, k, 'package.json'))).version,
     ]),
   )
+  const { checks, nextSteps } = await guidance(p, names, required, live)
+  const missingGuidelines = p.config.guidelines.filter((f) => !existsSync(join(p.root, f)))
+  if (missingGuidelines.length)
+    nextSteps.unshift(
+      'Review the missing design guide paths in .atlas/config.yaml. ' + missingGuidelines.join(', '),
+    )
   return {
-    ok: Object.values(required).every(Boolean),
+    ok:
+      Object.values(required).every(Boolean) &&
+      Object.values(checks).every((c) => c.state === 'detected'),
     project: p.config.project,
     profiles: names,
     flows: validation.flows,
@@ -129,7 +135,10 @@ export async function doctor(p: Project, filter?: string) {
     maestro,
     versions,
     required,
-    missingGuidelines: p.config.guidelines.filter((f) => !existsSync(join(p.root, f))),
+    missingGuidelines,
+    journeys: p.journeys,
+    checks,
+    nextSteps,
     storage: p.storage,
     design: p.design,
     diagnostics: validation.diagnostics,
@@ -182,7 +191,14 @@ export async function capture(p: Project, options: Options = {}) {
   const names = select(p.profiles, options.profile)
   const dirty = options.changed ? changed(p, options.base) : p.journeys
   const journeys = select(p.journeys, options.journey).filter((k) => dirty.includes(k))
-  if (!journeys.length) return { skipped: true, reason: 'No matching changes' }
+  if (!journeys.length)
+    return {
+      skipped: true,
+      reason: 'No matching changes',
+      nextSteps: [
+        'No run was created. To capture explicitly, rerun the same command without --changed and --base.',
+      ],
+    }
   await validate(p, names, journeys)
   for (const name of names) {
     const platform = p.config.profiles[name].platform
@@ -242,5 +258,6 @@ export async function capture(p: Project, options: Options = {}) {
     partial: run.partial,
     shots: run.shots.length,
     manifest,
+    nextSteps: ['atlas compare --run ' + run.id + ' --json', 'atlas report --run ' + run.id + ' --json'],
   }
 }

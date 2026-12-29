@@ -1,4 +1,4 @@
 interface:
   display_name: "Discover Journeys"
-  short_description: "Map product routes into repeatable journey captures"
-  default_prompt: "Use $discover-journeys to map this project's web and native journeys into App Atlas flows."
+  short_description: "Guide setup and identify the next journey to capture"
+  default_prompt: "Use $discover-journeys to show what Atlas covers in this checkout, fix setup gaps and guide me to the next capture."
