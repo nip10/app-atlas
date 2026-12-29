@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+file="$0"
+while [ -L "$file" ]; do
+  link=$(readlink "$file")
+  case "$link" in
+    /*) file="$link" ;;
+    *) file="$(dirname "$file")/$link" ;;
+  esac
+done
+repo=$(cd "$(dirname "$file")/.." && pwd)
+node_bin=${ATLAS_NODE:-}
+if [ -z "$node_bin" ] && [ -f "$repo/.tools/node-path" ]; then
+  node_bin=$(cat "$repo/.tools/node-path")
+fi
+node_bin=${node_bin:-node}
+case "$(basename "$0")" in
+  agent-device) entry="$repo/node_modules/agent-device/bin/agent-device.mjs" ;;
+  openpencil) entry="$repo/node_modules/@open-pencil/cli/bin/openpencil.js" ;;
+  *) entry="$repo/src/cli.ts" ;;
+esac
+export PATH="$(dirname "$node_bin"):$PATH"
+exec "$node_bin" "$entry" "$@"

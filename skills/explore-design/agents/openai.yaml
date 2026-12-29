@@ -1,0 +1,4 @@
+interface:
+  display_name: "Explore Design"
+  short_description: "Explore UI alternatives in a separate OpenPencil file"
+  default_prompt: "Use $explore-design to explore this change in OpenPencil and keep the original boards and manual designs intact."

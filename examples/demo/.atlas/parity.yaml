@@ -1,0 +1,6 @@
+details:
+  checks:
+    - label: Export statement
+      any: [Export statement, export]
+  notes:
+    - Look for an equivalent action in the overflow menu before reporting a bug.

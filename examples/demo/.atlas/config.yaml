@@ -1,0 +1,9 @@
+project: grove
+profiles:
+  desktop: { platform: web, url: 'http://127.0.0.1:41731', viewport: [1440, 960] }
+  phone: { platform: web, url: 'http://127.0.0.1:41731', viewport: [390, 844] }
+journeys:
+  accounts:
+    title: Inspect savings
+    screens: [accounts, details]
+    sources: [index.html]

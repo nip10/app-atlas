@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Grove · Demo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f6f5;
+      color: #133a32;
+      font: 16px system-ui;
+    }
+    main {
+      max-width: 680px;
+      margin: auto;
+      padding: 40px 20px;
+    }
+    header {
+      margin-bottom: 40px;
+      letter-spacing: 2px;
+      font-weight: 650;
+      font-size: 12px;
+    }
+    section {
+      background: #115848;
+      border-radius: 20px;
+      padding: 24px;
+      color: white;
+    }
+    strong {
+      font-size: 38px;
+      display: block;
+      margin: 10px 0;
+    }
+    article {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 16px 0;
+      padding: 24px;
+      background: white;
+      border-radius: 20px;
+    }
+    button {
+      color: #07584a;
+      background: #ddf0eb;
+      border: 0;
+      border-radius: 24px;
+      font: inherit;
+      font-weight: 550;
+      padding: 12px 16px;
+      cursor: pointer;
+    }
+    small {
+      font-size: 14px;
+    }
+    h1 {
+      font-size: 30px;
+      letter-spacing: -0.03em;
+    }
+    progress {
+      accent-color: #6ef2a2;
+      width: 100%;
+      display: block;
+      margin: 18px 0 8px;
+    }
+    h2 {
+      font-size: 18px;
+      margin-top: 32px;
+    }
+    @media (max-width: 500px) {
+      #export {
+        display: none;
+      }
+    }
+  </style>
+  <main>
+    <header>GROVE &nbsp; / &nbsp; DEMO</header>
+    <div id="list">
+      <h1>Accounts</h1>
+      <section>Total balance<strong>€4,810.00</strong><small>Across 2 accounts</small></section>
+      <article>
+        Savings
+        <button
+          data-testid="savings"
+          onclick="
+            list.hidden = true
+            details.hidden = false
+          "
+        >
+          €3,200.00 ›
+        </button>
+      </article>
+      <article>Everyday <b>€1,610.00</b></article>
+    </div>
+    <div id="details" hidden>
+      <h1>Account details</h1>
+      <section>
+        Savings<strong data-testid="balance">€3,200.00</strong><progress value="64" max="100"></progress
+        ><small>64% of €5,000 goal</small>
+      </section>
+      <h2>Recent activity</h2>
+      <article>Transfer <b>+€200.00</b></article>
+      <article>Interest <b>+€3.10</b></article>
+      <button id="export" data-testid="export">Export statement</button>
+    </div>
+  </main>
+</html>

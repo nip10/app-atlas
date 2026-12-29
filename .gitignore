@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+.env*
+*.jam
+*.fig
+.artifacts/
+.trazo/
+
+.tools/

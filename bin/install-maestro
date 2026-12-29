@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Private toolchain for Atlas. Keep any system Maestro version in place.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+target="$repo/.tools/maestro"
+if [ -x "$target/bin/maestro" ]; then exit 0; fi
+mkdir -p "$repo/.tools"
+tmp=$(mktemp -d "$repo/.tools/download.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+curl -fLsS --retry 2 -o maestro.zip https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip
+echo '8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip' | shasum -a 256 -c -
+unzip -q maestro.zip
+test -f maestro/bin/maestro
+chmod +x maestro/bin/maestro
+mv maestro "$target"

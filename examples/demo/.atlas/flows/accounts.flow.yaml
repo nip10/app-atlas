@@ -1,0 +1,11 @@
+name: accounts
+title: Inspect savings
+steps:
+  - on: app
+    screen: accounts
+    landmarks: [{id: savings}]
+  - on: app
+    screen: details
+    do:
+      - tap: {id: savings}
+    landmarks: [{id: balance}]

@@ -1,0 +1,135 @@
+# App Atlas
+
+App Atlas lets an agent walk a product journey, compare equivalent screens on web and native apps, and open the results on an OpenPencil canvas. It runs locally. Each product owns a small `.atlas/` folder. This repository owns the CLI, tool versions and five agent skills.
+
+## Try it
+
+Use Node 26 and pnpm 12 on macOS. Clone this repo once. Keep the checkout in place because the installer links to it.
+
+```sh
+git clone git@github.com:nip10/app-atlas.git
+cd app-atlas
+./install.sh --native
+atlas demo --json
+```
+
+Omit `--native` for web only. The installer uses a frozen lockfile, Chromium and, with that flag, a checksum-verified local Maestro 2.14. It leaves the system Maestro in place. Java 17+, Xcode with a simulator runtime for iOS, and Android SDK platform tools and an emulator for Android are separate prerequisites.
+
+The installer links `atlas`, `agent-device` and `openpencil` into `~/.local/bin` and each skill into `~/.agents/skills` and `~/.claude/skills`. It keeps existing commands and skills. Include the bin directory in PATH. Restart agent sessions to discover new skills. Rerun the installer after pulling changes or replacing Node. Set `ATLAS_NODE` to an explicit Node executable if needed.
+
+The demo starts a temporary local site, follows the savings journey at two browser widths and creates an offline HTML report and two .jam boards. Open the `report.file` path. “Export statement” disappears on the phone-width site. Use the review filter to jump to it. The demo also prints its project root for later `atlas compare --root DIR` calls.
+
+## Add a product
+
+From its repository root, run `atlas init --name my-app` once. The initializer detects common Vite, Next.js, Expo and React Native layouts. Review IDs, deep-link schemes, URLs and landmarks. Dynamic app config stays unevaluated. For the WonderMoney checkout, use `atlas init --preset wondermoney` instead. It pairs the English web login with native sign-in and stops before entering credentials. It assumes an existing server account, password login enabled and signed-out test clients.
+
+Commit the product's `.atlas/` YAML. Keep credentials, raw trees, captures and design files outside Git. Only run trusted flows against test data. Trazo steps can interact with the app.
+
+```yaml
+# .atlas/config.yaml
+project: shop
+profiles:
+  desktop: { platform: web, url: 'http://127.0.0.1:3000', viewport: [1440, 960] }
+  phone: { platform: web, url: 'http://127.0.0.1:3000', viewport: [390, 844] }
+  ios: { platform: ios, appId: dev.example.shop, scheme: shop }
+  android: { platform: android, appId: dev.example.shop, scheme: shop }
+guidelines: [DESIGN.md]
+shared: [src/ui]
+journeys:
+  orders:
+    title: Inspect an order
+    screens: [orders, order-details]
+    sources: [src/orders]
+```
+
+```yaml
+# .atlas/flows/orders.flow.yaml
+name: orders
+title: Inspect an order
+steps:
+  - on: app
+    open: /orders
+    screen: orders
+    landmarks: [{ id: last-order }]
+  - on: app
+    screen: order-details
+    do:
+      - tap: { id: last-order }
+    landmarks: [{ id: receipt }]
+```
+
+Each screen name represents one state. Give repeated visits distinct names. Atlas pairs by journey and screen name and requires every selected profile to reach those states in order. When paths differ, set `flows: { web: orders-web, ios: orders-ios }` on the journey and create the corresponding flow files. Profile overrides take precedence over platform overrides, then the journey name. Additional intermediate states in a flow are omitted from comparisons. Android can expose IDs such as `dev.example.shop:id/receipt`. Use the full ID in the Android flow. Parity checks also accept the short ID. See the [WonderMoney example](examples/wondermoney/.atlas) and [Trazo flow guide](https://github.com/sivefunc/trazo/blob/main/docs/agents.md).
+
+```yaml
+# .atlas/parity.yaml
+order-details:
+  checks:
+    - label: Download receipt
+      any: [Download receipt, Download PDF, receipt-download]
+    - label: Share
+      any: [Share, share-order]
+      profiles: [ios, android]
+  notes:
+    - Check the native overflow menu before reporting a missing action.
+```
+
+## Capture and review
+
+Start each local web server yourself. Boot dedicated simulators or emulators and install the test builds. Align data, account, feature flags, theme and locale. A phone browser profile captures responsive web. Native profiles exercise the installed app.
+
+```sh
+atlas doctor --json
+atlas capture --profile desktop,phone --journey orders --json
+atlas capture --ios "$IOS_UDID" --android "$ANDROID_SERIAL" --json
+atlas runs --json
+atlas compare --run "$RUN_ID" --json
+atlas report --run "$RUN_ID" --json
+atlas sync --run "$RUN_ID" --json
+```
+
+Use the `id` returned by capture for `RUN_ID`. Omitting `--run` selects the latest completed run in this checkout, including partial runs. Every command accepts `--root DIR` and `--json`. A skipped capture has no run ID. Stop there to avoid reviewing stale evidence.
+
+- **Doctor** validates flow syntax, references, required tool availability and Maestro compatibility. Verify the app state, server, build, devices and landmarks separately.
+- **Capture** runs [Trazo](https://github.com/sivefunc/trazo) through Playwright for web and Maestro for native. A manifest records the branch, commit and dirty state. Failed runs stay out of history.
+- **Compare** checks normalized exact text or IDs against each screen's current rules. It also suggests differences between recognized interactive roles. A match can be hidden or disabled. Missing text can reflect localization or an alternate control. Inspect the screenshots and verify the behavior. The CLI uses no model API.
+- **Report** embeds the capture images into a standalone HTML file with filtering and zoom. Treat the file as sensitive. Pass `--baseline OLD_ID` to compare or report for same-profile image byte changes and a previous-image view. Changes in resolution, data and encoding can all change bytes.
+- **Sync** builds `journeys.jam` with attached arrows and `parity.jam` with aligned screens using [OpenPencil](https://github.com/open-pencil/open-pencil) libraries. It creates `exploration.fig` once for manual work. Open files in OpenPencil or inspect them with `openpencil tree FILE`. No open browser, design server or MCP session is needed to generate files.
+
+### Multiple agents
+
+Use a separate worktree, web port and device per simultaneous job. Atlas stores captures under `~/.atlas/projects/PROJECT/WORKTREE/runs/ID` and Trazo history alongside the runs. `ATLAS_HOME` relocates the data and locks. Use one home for jobs that share devices. Locks protect a single Atlas command at a time. Interactive sessions span multiple commands, so dedicate their devices until closed.
+
+For [agent-device](https://github.com/callstack/agent-device) exploration, use the same device selector for the whole session. Atlas derives the session name from the checkout and device. Avoid physical devices. Close the session before a repeatable Trazo run.
+
+```sh
+atlas device --ios "$IOS_UDID" --json -- open dev.example.shop
+atlas device --ios "$IOS_UDID" --json -- snapshot
+atlas device --ios "$IOS_UDID" --json -- close
+```
+
+Generated boards default to `~/Design/PROJECT/`. Use the config field `directory` or `sync --out DIR` to override. Additional checkouts and partial captures get separate subfolders by default. Atlas checks previous file digests and refuses to replace edited boards. Save and close pending editor changes first. Keep explorations separate. Remove stale lock directories only after checking no process still holds the resource.
+
+### Reviewing a change
+
+```sh
+atlas capture --changed --base origin/main --profile desktop,phone --json
+atlas compare --run "$RUN_ID" --fail-on-missing --json
+```
+
+The default base is HEAD. Source mappings are files or directory prefixes relative to the project root. Shared, unmapped and config changes run all journeys. Untracked files count. Exit code 2 from compare indicates missing explicit checks when the flag is set. Other differences are review suggestions. A PR agent can summarize findings from JSON and the images without uploading evidence or posting anything automatically.
+
+## Agent skills
+
+| Skill | Purpose |
+| --- | --- |
+| [discover-journeys](skills/discover-journeys/SKILL.md) | Map routes and product states into flows |
+| [capture-screens](skills/capture-screens/SKILL.md) | Collect reproducible screenshots and UI trees |
+| [review-parity](skills/review-parity/SKILL.md) | Inspect cross-platform inconsistencies and explain impact |
+| [sync-openpencil](skills/sync-openpencil/SKILL.md) | Refresh generated boards and verify their contents |
+| [explore-design](skills/explore-design/SKILL.md) | Try alternatives in a separate editable design |
+
+A useful first request in a product checkout is “Use discover-journeys to map sign-in, capture desktop and iOS, review parity and generate the OpenPencil boards. Use the local seeded account and the dedicated simulator.”
+
+## Development
+
+Run `pnpm check` and `pnpm test` with Node 26. The tests use temporary directories, local Chromium and a real OpenPencil round trip. They require no application account or booted simulator. For native smoke tests use a dedicated device, check that the manifest has one image and tree per state and profile, then inspect the resulting report.
