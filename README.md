@@ -25,6 +25,13 @@ From its repository root, run `atlas init --name my-app`. The initializer detect
 
 Both forms of `atlas init` create or refresh a managed App Atlas section in the project's root `AGENTS.md` and `CLAUDE.md`. This tells agents when to select each skill and how to explain the next step. To upgrade an existing project, rerun `atlas init` from its root. It retains your YAML and all text outside the `BEGIN:app-atlas` and `END:app-atlas` comments. Keep local additions outside that pair. The JSON result includes `configCreated`, `updatedGuides` and `nextSteps`. The installer links skills once per machine, and init writes the project guidance.
 
+Put project-specific launch commands, safe account recipes and cleanup in `.atlas/SETUP.md`. Both generated guides and the capture skill read it when present. For concurrent runs see [local sessions](skills/capture-screens/references/local-sessions.md). Start each server on a separate port, verify its owner and pass the same port to both commands. This override only accepts web profiles sharing one loopback origin. It leaves the host, path and tracked YAML alone.
+
+```sh
+atlas doctor --live --profile desktop,phone --web-port "$WEB_PORT" --json
+atlas capture --journey "$JOURNEY" --profile desktop,phone --web-port "$WEB_PORT" --json
+```
+
 Commit the product's `.atlas/` YAML and the two agent guides. Keep credentials, raw trees, captures and design files outside Git. Only run trusted flows against test data. Trazo steps can interact with the app.
 
 ```yaml

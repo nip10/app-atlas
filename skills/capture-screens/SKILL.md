@@ -1,16 +1,15 @@
 ---
 name: capture-screens
-description: Guide App Atlas screenshot and UI tree capture across browsers, iOS simulators and Android emulators. Use for changed journeys, device or server setup, and diagnosing missing captures.
+description: Guide App Atlas screenshot and UI tree capture across browsers, iOS simulators and Android emulators. Use for temporary web servers, simulator or emulator setup, parallel worktrees, test accounts, changed journeys and diagnosing missing captures.
 ---
 
 ## Check the requested scope
 
-Locate `.atlas/config.yaml` and read the selected flow and app launch instructions. For an unconfigured project, use `discover-journeys` first. Derive profile and journey names from the project. Run `atlas doctor --live --profile PROFILES --json`. Read `required`, `checks` and `nextSteps` even on failure. A static doctor pass alone cannot confirm a running app.
+Read `.atlas/config.yaml`, the selected flow, design guides and `.atlas/SETUP.md` if present. For an unconfigured project use `discover-journeys`. Derive profiles and journey names from the project. For a status question inspect without starting anything.
 
-- For missing tools, identify the exact dependency and fix from doctor. If `atlas` is missing, check PATH and the App Atlas checkout's installer.
-- For web, verify the URL belongs to this worktree. Start the project's local server when appropriate. If blocked, give the actual project command, directory and expected URL.
-- For iOS or Android, verify a dedicated booted device, installed test build and correct app ID. Use `xcrun simctl list devices booted` or `adb devices`. Never take over a busy device. If a target is ambiguous, ask which dedicated device to use. Close your discovery session before a repeatable run.
-- Align locale, theme, permissions and starting state using seeded test data. Keep destructive flows away from live accounts. Check test prerequisites without requesting secrets.
+For setup or a live run follow [local sessions](references/local-sessions.md) for ports, fixtures, devices and cleanup. Start only missing services in scope. Use the project's local account recipe. Keep the user's session and shared accounts untouched.
+
+Run `atlas doctor --live --profile PROFILES --json` with the selected profiles. For a temporary local web server add `--web-port PORT` here and to capture. Read `required`, `checks` and `nextSteps` even on failure. Confirm checkout ownership, the expected page, native build and starting state separately. For missing tools apply the recommended fix within scope. If blocked give the exact prerequisite, directory and next command.
 
 ## Capture and explain the result
 
@@ -20,4 +19,4 @@ Run `atlas capture --journey JOURNEY --profile PROFILES --json` with actual name
 - If failed, name the affected step and expected landmark. Inspect the initial state, route and returned evidence. Correct the cause and retry within scope. Never silently reuse an older run.
 - On success, report the actual run ID, captured profiles, journey and screenshot count. Identify any missing coverage and the smallest step to unlock it. Give the manifest path and the exact `atlas report --run ID --json` command with the returned ID. When comparison is requested, run `review-parity` now.
 
-Give one concrete next step using verified values. When a prerequisite is missing, prioritize that fix over commands that would still fail. Keep raw screenshots and UI trees local.
+Clean up the resources you started, including on failure. Give one concrete next step using verified values. When a prerequisite is missing, prioritize that fix over commands that would still fail. Keep raw screenshots and UI trees local.

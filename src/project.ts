@@ -121,6 +121,25 @@ export function select(all: string[], filter?: string) {
     if (!all.includes(id)) throw new Error('Unknown selection ' + id + '. Choose from ' + all.join(', '))
   return requested
 }
+// Per invocation only. Never redirect a remote profile or collapse unrelated apps onto one port.
+export function overrideWebPort(p: Project, port: string, filter?: string) {
+  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
+    throw new Error('Use --web-port with an integer from 1 to 65535.')
+  const web = select(p.profiles, filter)
+    .map((key) => p.config.profiles[key])
+    .filter((profile) => profile.platform === 'web')
+    .map((profile) => ({ profile, url: new URL(profile.url!) }))
+  if (
+    new Set(web.map(({ url }) => url.origin)).size !== 1 ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(web[0].url.hostname)
+  )
+    throw new Error('Select web profiles with one loopback origin for --web-port.')
+  for (const { profile, url } of web) {
+    url.port = port
+    profile.url = url.href
+  }
+}
+
 export function affected(p: Project, paths: string[]) {
   const match = (f: string, pattern: string) =>
     f === pattern || f.startsWith(pattern.replace(/\/$/, '') + '/')

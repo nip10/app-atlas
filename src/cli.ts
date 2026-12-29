@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util'
 import { existsSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { initialize, loadProject } from './project.ts'
+import { initialize, loadProject, overrideWebPort } from './project.ts'
 import { capture, doctor } from './integrations/trazo.ts'
 import { device } from './integrations/device.ts'
 import { compare } from './compare.ts'
@@ -20,6 +20,7 @@ const help = `App Atlas · capture a journey and compare its screens
   atlas sync [--run ID] [--out DIR]
   atlas demo
 
+For doctor and capture, --web-port PORT targets a temporary loopback server without editing YAML.
 All commands accept --root DIR and --json. Place Atlas flags before -- for device.
 Default run is the latest completed capture in this checkout, including partial runs.`
 
@@ -41,6 +42,7 @@ async function main() {
       name: str,
       preset: str,
       profile: str,
+      'web-port': str,
       journey: str,
       changed: bool,
       base: str,
@@ -56,9 +58,9 @@ async function main() {
     throw new Error('Unexpected arguments ' + positionals.join(' '))
   const allowed: Record<string, string[]> = {
     init: ['name', 'preset'],
-    doctor: ['profile', 'live'],
+    doctor: ['profile', 'live', 'web-port'],
     device: ['ios', 'android'],
-    capture: ['profile', 'journey', 'ios', 'android', 'base', 'changed'],
+    capture: ['profile', 'web-port', 'journey', 'ios', 'android', 'base', 'changed'],
     runs: [],
     compare: ['run', 'baseline', 'fail-on-missing'],
     report: ['run', 'baseline'],
@@ -79,9 +81,10 @@ async function main() {
     return { root: p.root, capture: result, report: report(review), boards: await sync(p, review) }
   }
   const p = loadProject(root)
+  if (v['web-port'] !== undefined) overrideWebPort(p, v['web-port'], v.profile)
   switch (command) {
     case 'doctor': {
-      const result = await doctor(p, v.profile, v.live)
+      const result = await doctor(p, v.profile, v.live, v['web-port'])
       if (!result.ok) process.exitCode = 1
       return result
     }

@@ -53,7 +53,7 @@ async function webProbe(url: string): Promise<Probe> {
       }
     : {
         state: 'missing',
-        detail: 'Start the local web app at ' + origin + ' or correct its URL in .atlas/config.yaml.',
+        detail: 'Start the local web app at ' + origin + ' or select its loopback port with --web-port.',
       }
 }
 
@@ -124,6 +124,7 @@ export async function guidance(
   names: string[],
   required: Record<string, boolean>,
   live: boolean,
+  webPort?: string,
 ) {
   const missingTools = Object.keys(required).filter((k) => !required[k])
   const nextSteps = missingTools.map((k) => fixes[k])
@@ -147,7 +148,8 @@ export async function guidance(
         nextSteps.push(checks[name].detail)
     }
   }
-  const scope = ' --profile ' + names.join(',')
+  const portFlag = webPort ? ' --web-port ' + webPort : ''
+  const scope = ' --profile ' + names.join(',') + portFlag
   const available = web.filter((name) => checks[name]?.state === 'detected')
   if (!live || nextSteps.length)
     nextSteps.push('Run atlas doctor --live' + scope + ' --json after setup.')
@@ -157,6 +159,7 @@ export async function guidance(
         p.journeys[0] +
         ' --profile ' +
         available.join(',') +
+        portFlag +
         ' --json.',
     )
   }

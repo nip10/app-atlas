@@ -1,12 +1,14 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { cpSync, existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
-import { initialize, loadProject, read } from '../src/project.ts'
+import { createServer as httpServer } from 'node:http'
+import { promisify } from 'node:util'
+import { initialize, loadProject, overrideWebPort, read } from '../src/project.ts'
 import { doctor } from '../src/integrations/trazo.ts'
 import { guidance } from '../src/readiness.ts'
 
@@ -41,6 +43,8 @@ test('plain init creates both guides, explains next steps and leaves the second 
       'explore-design',
     ])
       assert(text.includes(skill))
+    for (const instruction of ['.atlas/SETUP.md', '--web-port', 'atlas device'])
+      assert(text.includes(instruction))
     assert.equal(text.split(begin).length, 2)
   }
   const again = init(root)
@@ -192,4 +196,52 @@ test('live device checks inspect simulators and emulators only and explain missi
   } finally {
     process.env.PATH = old
   }
+})
+
+test('doctor and capture use the temporary port only for this invocation', async () => {
+  const root = folder()
+  cpSync(join(import.meta.dirname, '../examples/demo'), root, { recursive: true })
+  const server = httpServer((_req, res) => {
+    res.setHeader('content-type', 'text/html')
+    res.end(read(join(root, 'index.html')))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const addr = server.address()
+    assert(addr && typeof addr !== 'string')
+    const flags = ['--web-port', String(addr.port), '--root', root, '--json']
+    const check = JSON.parse(
+      execFileSync(process.execPath, [cli, 'doctor', '--live', ...flags], { encoding: 'utf8' }),
+    )
+    assert.equal(check.ok, true)
+    assert(
+      check.nextSteps.some(
+        (s: string) => s.includes('atlas capture') && s.includes('--web-port ' + addr.port),
+      ),
+    )
+    const { stdout } = await promisify(execFile)(process.execPath, [cli, 'capture', ...flags])
+    assert.equal(JSON.parse(stdout).shots, 4)
+    assert.equal(loadProject(root).config.profiles.desktop.url, 'http://127.0.0.1:41731')
+  } finally {
+    server.close()
+  }
+})
+
+test('port overrides require a valid port and a single selected local web origin', () => {
+  const root = folder()
+  initialize(root, undefined, 'wondermoney')
+  const p = loadProject(root)
+  for (const port of ['0', '65536', '-1', '1.5', '80/path', ''])
+    assert.throws(() => overrideWebPort(p, port), /integer/)
+  assert.throws(() => overrideWebPort(p, '4321', 'ios'), /loopback/)
+  const { desktop, phone } = p.config.profiles
+  phone.url = 'http://localhost:9000/'
+  assert.throws(() => overrideWebPort(p, '4321'), /loopback/)
+  phone.url = 'https://example.com'
+  assert.throws(() => overrideWebPort(p, '4321', 'phone'), /loopback/)
+  desktop.url = 'http://127.0.0.1:3000/en?demo=1'
+  overrideWebPort(p, '4321', 'desktop,ios')
+  assert.equal(desktop.url, 'http://127.0.0.1:4321/en?demo=1')
+  assert.equal(phone.url, 'https://example.com')
 })

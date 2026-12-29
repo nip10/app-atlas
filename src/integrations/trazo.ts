@@ -92,7 +92,7 @@ async function validate(p: Project, names: string[], journeys: string[], allowPl
   return check
 }
 
-export async function doctor(p: Project, filter?: string, live = false) {
+export async function doctor(p: Project, filter?: string, live = false, webPort?: string) {
   const names = select(p.profiles, filter)
   const validation = await validate(p, names, p.journeys, live)
   const platforms = names.map((k) => p.config.profiles[k].platform)
@@ -118,7 +118,7 @@ export async function doctor(p: Project, filter?: string, live = false) {
       JSON.parse(read(join(modules, k, 'package.json'))).version,
     ]),
   )
-  const { checks, nextSteps } = await guidance(p, names, required, live)
+  const { checks, nextSteps } = await guidance(p, names, required, live, webPort)
   const missingGuidelines = p.config.guidelines.filter((f) => !existsSync(join(p.root, f)))
   if (missingGuidelines.length)
     nextSteps.unshift(
