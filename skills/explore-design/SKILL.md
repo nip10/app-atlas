@@ -5,7 +5,7 @@ description: Guide design exploration, flow changes and layout alternatives in O
 
 ## Establish the starting point
 
-Read the brief, project design guides and relevant Atlas report. Confirm the checkout, journey, platform and smallest supported width. State which references are available and which screens or constraints are missing. If evidence is needed, use `capture-screens` or `review-parity`. A standalone concept can proceed with clearly stated assumptions.
+Read the brief, project design guides and relevant Trazo captures. Confirm the checkout, journey, platform and smallest supported width. State which references are available and which screens or constraints are missing. If evidence is needed, use `capture-screens` or `review-parity`. A standalone concept can proceed with clearly stated assumptions.
 
 Locate `exploration.fig` using previous sync output or the project's design directory. If missing and a capture exists, use `sync-openpencil` to create the starting file. Preserve manual work. Create a uniquely named working copy before editing. Leave `journeys.jam` and `parity.jam` alone.
 

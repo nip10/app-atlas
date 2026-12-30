@@ -55,23 +55,23 @@ function tile(g: SceneGraph, shot: Tile, x: number, y: number) {
   })
 }
 
-async function board(r: Review, layout: 'journeys' | 'parity') {
-  const g = new SceneGraph()
-  g.documentKind = 'board'
+type Layout = 'journeys' | 'parity'
+
+function section(g: SceneGraph, r: Review, layout: Layout, top: number) {
   const page = g.getPages()[0]
-  page.name = layout === 'journeys' ? 'User journeys' : 'Platform parity'
-  label(g, r.project + '   /   ' + page.name, 0, 0, 38)
+  label(g, r.project + '   /   ' + page.name, 0, top, 38)
   label(
     g,
-    r.created.slice(0, 10) +
+    r.id +
       '   ·   ' +
       (r.git.commit?.slice(0, 8) ?? 'local') +
+      (r.git.dirty ? '   ·   uncommitted changes' : '') +
       (r.partial ? '   ·   partial capture' : ''),
     0,
-    60,
+    top + 60,
     18,
   )
-  let y = 135
+  let y = top + 135
   if (layout === 'journeys') {
     for (const journey of new Set(r.rows.map((row) => row.journey))) {
       const rows = r.rows.filter((row) => row.journey === journey)
@@ -133,16 +133,29 @@ async function board(r: Review, layout: 'journeys' | 'parity') {
       y += 65
     }
   }
+  return y
+}
+
+async function board(runs: Review[], layout: Layout) {
+  const g = new SceneGraph()
+  g.documentKind = 'board'
+  g.getPages()[0].name = layout === 'journeys' ? 'User journeys' : 'Platform parity'
+  let top = 0
+  for (const r of runs) top = section(g, r, layout, top) + 100
   return exportFigFile(g)
 }
 
-export async function sync(p: Project, r: Review, out?: string) {
+export async function sync(p: Project, input: Review | Review[], out?: string) {
+  const runs = Array.isArray(input) ? input : [input]
+  if (!runs.length) throw new Error('Select at least one completed capture.')
+  const ids = runs.map((r) => r.id)
+  const id = runs.length === 1 ? ids[0] : 'group-' + digest(JSON.stringify(ids)).slice(0, 16)
   const parent = out ? resolve(out) : p.design
   const release = lock(p.home, 'design-' + parent)
   try {
     let dir = parent
     const record = '.atlas-boards.json'
-    if (!out && r.partial) dir = join(parent, 'runs', r.id)
+    if (!out && (runs.length > 1 || runs[0].partial)) dir = join(parent, 'runs', id)
     else if (
       !out &&
       existsSync(join(parent, record)) &&
@@ -167,8 +180,8 @@ export async function sync(p: Project, r: Review, out?: string) {
       }
     }
     check()
-    const first = await board(r, 'journeys'),
-      second = await board(r, 'parity')
+    const first = await board(runs, 'journeys'),
+      second = await board(runs, 'parity')
     if (!existsSync(exploration)) {
       const g = new SceneGraph()
       g.getPages()[0].name = 'Exploration'
@@ -181,13 +194,14 @@ export async function sync(p: Project, r: Review, out?: string) {
     atomic(
       meta,
       JSON.stringify({
-        id: r.id,
+        id,
+        ids,
         workspace: p.workspace,
         journeys: digest(first),
         parity: digest(second),
       }),
     )
-    return { id: r.id, journeys, parity, exploration }
+    return { id, ids, journeys, parity, exploration }
   } finally {
     release()
   }

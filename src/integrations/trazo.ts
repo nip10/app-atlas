@@ -23,14 +23,17 @@ const toolEnv = () => ({
   TRAZO_DRIVE: 'maestro',
   MAESTRO_CLI_NO_ANALYTICS: '1',
 })
-const entry = join(modules, '@sivefunc/trazo/main.js')
+export const entry = join(modules, '@sivefunc/trazo/main.js')
 const flowFor = (p: Project, journey: string, profile: string) => {
   const overrides = p.config.journeys[journey].flows
   return overrides[profile] ?? overrides[p.config.profiles[profile].platform] ?? journey
 }
-function configure(p: Project, name: string, dir: string) {
+export function configure(p: Project, name: string | undefined, dir: string) {
   const app: Record<string, string> = { kind: 'app' }
-  for (const profile of [...Object.values(p.config.profiles), p.config.profiles[name]]) {
+  for (const profile of [
+    ...Object.values(p.config.profiles),
+    p.config.profiles[name ?? p.profiles[0]],
+  ]) {
     if (profile.platform === 'web') app.web = profile.url!
     else {
       app[profile.platform] = profile.appId!
@@ -38,12 +41,14 @@ function configure(p: Project, name: string, dir: string) {
     }
   }
   mkdirSync(dir, { recursive: true })
-  const file = join(dir, name + '.yaml')
+  // The viewer must keep the same config path when profiles change.
+  const file = join(dir, name ? name + '.yaml' : 'trazo.yaml')
   writeFileSync(
     file,
     stringify({
       flows: join(p.folder, 'flows'),
-      store: join(p.storage, 'trazo', name),
+      store: name ? join(p.storage, 'trazo', name) : dir,
+      startView: name ? undefined : 'map',
       devices: { physical: 'refuse' },
       targets: { app },
     }),
@@ -208,6 +213,7 @@ export async function capture(p: Project, options: Options = {}) {
       )
   }
   const run = newRun(p, names, journeys)
+  run.trazo = {}
   const dir = runDir(p, run.id)
   for (const name of names) {
     const { platform, viewport } = p.config.profiles[name]
@@ -218,10 +224,12 @@ export async function capture(p: Project, options: Options = {}) {
       const flows = journeys.map((j) => flowFor(p, j, name))
       const flags = device ? ['--device', device] : ['--viewport', viewport!.join('x')]
       const result = (await trazo(p, file, ['run', ...flows, '--platform', platform, ...flags])) as {
+        runId: string
         result: string
         flows: Flow[]
       }
-      if (result.result !== 'ok') throw new Error('Incomplete Trazo run for ' + name)
+      if (result.result !== 'ok' || !result.runId) throw new Error('Incomplete Trazo run for ' + name)
+      run.trazo[name] = result.runId
       for (const [index, journey] of journeys.entries()) {
         const flow = result.flows.find((f) => f.name === flows[index])
         if (!flow || flow.result !== 'ok') throw new Error('Missing or failed flow ' + flows[index])
@@ -257,7 +265,10 @@ export async function capture(p: Project, options: Options = {}) {
     journeys,
     partial: run.partial,
     shots: run.shots.length,
+    trazo: run.trazo,
     manifest,
-    nextSteps: ['atlas compare --run ' + run.id + ' --json', 'atlas report --run ' + run.id + ' --json'],
+    nextSteps: ['compare', 'review', 'sync'].map(
+      (command) => 'atlas ' + command + ' --run ' + run.id + ' --json',
+    ),
   }
 }

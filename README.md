@@ -17,7 +17,7 @@ Omit `--native` for web only. The installer uses a frozen lockfile, Chromium and
 
 The installer links `atlas`, `agent-device` and `openpencil` into `~/.local/bin` and each skill into `~/.agents/skills` and `~/.claude/skills`. It keeps existing commands and skills. Include the bin directory in PATH. Restart agent sessions to discover new skills. Rerun the installer after pulling changes or replacing Node. Set `ATLAS_NODE` to an explicit Node executable if needed.
 
-The demo starts a temporary local site, follows the savings journey at two browser widths and creates an offline HTML report and two .jam boards. Open the `report.file` path. “Export statement” disappears on the phone-width site. Use the review filter to jump to it. The demo also prints its project root for later `atlas compare --root DIR` calls.
+The demo starts a temporary local site, follows the savings journey at two browser widths and creates two OpenPencil boards. Run the returned `review` command and open its local Trazo URL. Look for “Export statement” in the account details on desktop and phone. The demo also prints its project root for later `atlas compare --root DIR` calls.
 
 ## Add a product
 
@@ -93,18 +93,33 @@ atlas capture --profile desktop,phone --journey orders --json
 atlas capture --ios "$IOS_UDID" --android "$ANDROID_SERIAL" --json
 atlas runs --json
 atlas compare --run "$RUN_ID" --json
-atlas report --run "$RUN_ID" --json
+atlas review --run "$RUN_ID" --json
 atlas sync --run "$RUN_ID" --json
 ```
 
-Use the `id` returned by capture for `RUN_ID`. Omitting `--run` selects the latest completed run in this checkout, including partial runs. Every command accepts `--root DIR` and `--json`. A skipped capture has no run ID. Stop there to avoid reviewing stale evidence.
+Use the `id` returned by capture for `RUN_ID`. Review requires explicit IDs. Compare and sync default to the latest completed run in this checkout, including partial runs. Every command accepts `--root DIR` and `--json`. A skipped capture has no run ID. Stop there to avoid reviewing stale evidence.
 
 - **Doctor** validates flow syntax, references, required tool availability and Maestro compatibility. Add `--live` for local checks. It tests loopback TCP ports and looks for the configured app on booted iOS simulators and connected Android emulators. It never launches an app or chooses a device. Remote URLs are left unchecked. A listening port may belong to another checkout. Confirm the test data, correct build, URL and app state before capturing.
 - **Next steps** appear in `nextSteps` on init, doctor and capture. A live check returns a nonzero exit if a selected profile is missing or unchecked. Read `checks` to see why and narrow `--profile` to the intended targets. A successful capture returns commands with the exact run ID. A skipped capture explains how to retry.
 - **Capture** runs [Trazo](https://github.com/sivefunc/trazo) through Playwright for web and Maestro for native. A manifest records the branch, commit and dirty state. Failed runs stay out of history.
 - **Compare** checks normalized exact text or IDs against each screen's current rules. It also suggests differences between recognized interactive roles. A match can be hidden or disabled. Missing text can reflect localization or an alternate control. Inspect the screenshots and verify the behavior. The CLI uses no model API.
-- **Report** embeds the capture images into a standalone HTML file with filtering and zoom. Treat the file as sensitive. Pass `--baseline OLD_ID` to compare or report for same-profile image byte changes and a previous-image view. Changes in resolution, data and encoding can all change bytes.
+- **Review** starts or reuses Trazo on loopback. Open `url` for the map or `history` for individual runs. The result lists the Atlas ID, profile, native Trazo ID and screenshot count for each selection. Check the run selector, especially when revisiting older captures. Pass `--baseline OLD_ID` to compare for same-profile image byte changes.
 - **Sync** builds `journeys.jam` with attached arrows and `parity.jam` with aligned screens using [OpenPencil](https://github.com/open-pencil/open-pencil) libraries. It creates `exploration.fig` once for manual work. Open files in OpenPencil or inspect them with `openpencil tree FILE`. No open browser, design server or MCP session is needed to generate files.
+
+### Reviewing several captures
+
+Use the same verified IDs for both tools. Compare each capture separately. The boards group runs in the supplied order and show each revision separately, so a sequence never connects screenshots from different sessions.
+
+```sh
+atlas review --run "$FIRST_ID,$SECOND_ID" --json
+atlas sync --run "$FIRST_ID,$SECOND_ID" --json
+```
+
+Each checkout has one local Trazo review store. Review adds selected completed captures to its history, checks the served model and returns direct links. Running it again keeps existing review decisions. The original per-profile stores stay separate and unchanged. For captures made before Atlas recorded Trazo IDs, review requires a unique match within the capture time window using screenshot and tree bytes. A missing or ambiguous match stops the review.
+
+The local server remains available after the command exits. Reload Trazo after adding runs. When finished with a server you started, run `atlas review --stop --json` in the same checkout. Keep the links, screenshots, trees and boards local.
+
+Use Trazo for QA and OpenPencil for design review. Report missing capabilities before proposing another interface. Only use the optional offline `atlas report --run "$RUN_ID" --json` export when someone explicitly requests HTML.
 
 ### Multiple agents
 
@@ -145,4 +160,4 @@ A useful first request in a product checkout is “Use discover-journeys to map 
 
 ## Development
 
-Run `pnpm check` and `pnpm test` with Node 26. The tests use temporary directories, local Chromium and a real OpenPencil round trip. They require no application account or booted simulator. For native smoke tests use a dedicated device, check that the manifest has one image and tree per state and profile, then inspect the resulting report.
+Run `pnpm check` and `pnpm test` with Node 26. The tests use temporary directories, local Chromium, Trazo and a real OpenPencil round trip. They require no application account or booted simulator. For native smoke tests use a dedicated device, check that the manifest has one image and tree per state and profile, then inspect the captures in Trazo.
