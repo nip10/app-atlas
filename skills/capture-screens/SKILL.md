@@ -17,7 +17,8 @@ Run `atlas doctor --live --profile PROFILES --json` with the selected profiles. 
 
 Run `atlas capture --journey JOURNEY --profile PROFILES --json` with actual names. Add `--ios UDID` or `--android SERIAL` for selected native profiles. Use `--changed --base REF` for change-scoped work. If only some requested profiles are available, capture the useful subset when appropriate and explicitly name the omissions. Phone-width web is a separate profile from native mobile.
 
-- If skipped, explain why no new run exists. Check the Git base and source mapping. Offer an explicit capture without change filters if wanted.
+- Group changed journeys by matching profiles and fixtures. A client-specific edit can select only some profiles of a journey. Split mixed target sets into separate captures.
+- If skipped, explain why no new run exists. Check the Git base, source mapping and any `sourceProfiles` limits. Offer an explicit capture without change filters if wanted.
 - If failed, name the affected step and expected landmark. Inspect the initial state, route and returned evidence. Correct the cause and retry within scope. Never silently reuse an older run.
 - Open the actual captures before accepting the run. Check for development overlays, debug badges, loading states and errors even when landmarks pass. Disable development tools or use a clean local build, then recapture and inspect. Keep rejected runs out of reports and boards.
 - On success, report the actual run ID, captured profiles, journey and screenshot count. Identify any missing coverage and the smallest step to unlock it. Give the manifest path and the exact `atlas review --run ID --json` command with the returned ID. Use `review-parity` for QA in Trazo and `sync-openpencil` for design boards. Report tool gaps. Only generate a standalone report or custom viewer on explicit request.

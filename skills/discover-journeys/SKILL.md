@@ -12,6 +12,8 @@ description: Map web and native features to App Atlas modules, journeys, screens
 
 ## Implement a feature or fix
 
+Check `sourceProfiles` in the project config before mapping sources. Scope a directory only if every file under it belongs to those clients. Keep cross-client packages unscoped. Declare a journey's sources and shared UI paths as usual. Inspect the targets returned by `atlas catalog --changed --base REF --json` for each affected client.
+
 Trace the changed user task, its entry points, roles, data and important empty, error or permission states. Find the owning module before adding IDs. For a modular catalog, register new module names in `.atlas/config.yaml` and work inside `.atlas/modules/NAME/`. Its `journeys.yaml` maps IDs directly to definitions. For flat projects use the root config's `journeys` and work inside `.atlas/`.
 
 Use ordered kebab-case screen IDs, retaining existing IDs for equivalent states across platforms. Record source paths relative to the project. Set `profiles` on journeys limited to certain clients. Use `fixture` for the synthetic role or profile-to-role mapping and `precondition` for the required starting state. Use `flows` overrides for different routes. Check URLs, schemes and labels on the intended build. Include changes to mappings and project indexes in the feature PR. Keep proposed designs out of the implemented catalog.

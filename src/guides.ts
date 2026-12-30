@@ -15,6 +15,7 @@ const instructions = [
   '- For features and fixes, use `discover-journeys` to trace affected tasks and states on each client.',
   '  In the same PR, update the owning module’s `journeys.yaml`, `flows/` and `parity.yaml` as needed,',
   '  including source mappings, fixtures and any project indexes. Keep stable IDs for equivalent states.',
+  '  Check `sourceProfiles` for client-specific paths. Keep cross-client dependencies unscoped.',
   '  For flat projects update the root journeys, flows and parity rules. Validate with `atlas doctor --json`.',
   '- For design exploration, use `explore-design` in a working copy of `exploration.fig`.',
   '  Keep proposals separate from implemented journeys and generated boards.',
