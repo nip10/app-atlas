@@ -4,7 +4,8 @@ import { resolve, join } from 'node:path'
 import { catalog, initialize, loadProject, overrideWebPort } from './project.ts'
 import { capture, doctor } from './integrations/trazo.ts'
 import { device } from './integrations/device.ts'
-import { compare } from './compare.ts'
+import { compare, compareShared } from './compare.ts'
+import { baselineStatus, importBaseline, updateBaseline } from './baseline.ts'
 import { report } from './report.ts'
 import { selectedRuns } from './runs.ts'
 
@@ -17,10 +18,15 @@ const help = `App Atlas · capture a journey and compare its screens
   atlas capture [--journey account] [--profile desktop,ios] [--ios UDID] [--android SERIAL]
                 [--changed [--base main]]
   atlas runs
-  atlas compare [--run ID] [--baseline ID] [--fail-on-missing]
+  atlas compare [--run ID] [--baseline ID | --baseline shared] [--fail-on-missing]
+  atlas baseline [--module NAME] [--journey ID]    Check the captures shared by every checkout
+  atlas baseline --run ID[,ID...]                  Share clean, merged captures from this checkout
+  atlas baseline --import                          Collect the best captures from every checkout
+  atlas compare --shared [--module NAME] [--journey ID] [--profile desktop,ios]
   atlas review --run ID[,ID...]                    Verify and serve QA history in local Trazo
   atlas review --stop                              Stop this checkout's Trazo server
   atlas sync [--run ID[,ID...]] [--out DIR]        Generate OpenPencil boards
+  atlas sync --shared [--module NAME]              Refresh one pair of boards per module
   atlas report [--run ID] [--baseline ID]          Optional offline HTML export on explicit request
   atlas demo
 
@@ -57,6 +63,8 @@ async function main() {
       stop: bool,
       baseline: str,
       out: str,
+      shared: bool,
+      import: bool,
       'fail-on-missing': bool,
     },
   })
@@ -69,10 +77,11 @@ async function main() {
     device: ['ios', 'android'],
     capture: ['profile', 'web-port', 'journey', 'ios', 'android', 'base', 'changed'],
     runs: [],
-    compare: ['run', 'baseline', 'fail-on-missing'],
+    compare: ['run', 'baseline', 'fail-on-missing', 'shared', 'module', 'journey', 'profile'],
+    baseline: ['run', 'import', 'module', 'journey', 'profile'],
     review: ['run', 'stop'],
     report: ['run', 'baseline'],
-    sync: ['run', 'out'],
+    sync: ['run', 'out', 'shared', 'module'],
     demo: [],
   }
   if (!Object.hasOwn(allowed, command)) throw new Error('Unknown command. Run atlas --help.')
@@ -93,6 +102,10 @@ async function main() {
       boards: await sync(p, review),
     }
   }
+  if (v.shared && (v.run !== undefined || v.baseline !== undefined))
+    throw new Error('Use either --shared or a run ID.')
+  if (!v.shared && ['compare', 'sync'].includes(command) && (v.module ?? v.journey ?? v.profile))
+    throw new Error('Use --module, --journey and --profile with --shared.')
   const p = loadProject(root)
   if (v['web-port'] !== undefined) overrideWebPort(p, v['web-port'], v.profile)
   switch (command) {
@@ -118,9 +131,17 @@ async function main() {
         : []
     }
     case 'compare': {
-      const review = compare(p, v.run, v.baseline)
+      const review = v.shared ? compareShared(p, v) : compare(p, v.run, v.baseline)
       if (v['fail-on-missing'] && review.missing) process.exitCode = 2
       return review
+    }
+    case 'baseline': {
+      const filtered = v.module ?? v.journey ?? v.profile
+      if ([v.import, v.run, filtered].filter((x) => x !== undefined).length > 1)
+        throw new Error('Use --import, --run or status filters separately.')
+      if (v.import) return importBaseline(p)
+      if (v.run !== undefined) return updateBaseline(p, selectedRuns(v.run))
+      return baselineStatus(p, v)
     }
     case 'review': {
       const { review, stopReview } = await import('./integrations/review.ts')
@@ -133,7 +154,8 @@ async function main() {
     case 'report':
       return report(compare(p, v.run, v.baseline))
     case 'sync': {
-      const { sync } = await import('./integrations/openpencil.ts')
+      const { sync, syncShared } = await import('./integrations/openpencil.ts')
+      if (v.shared) return syncShared(p, v.module, v.out)
       const runs = v.run === undefined ? [compare(p)] : selectedRuns(v.run).map((id) => compare(p, id))
       return sync(p, runs, v.out)
     }

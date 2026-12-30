@@ -280,9 +280,9 @@ export function overrideWebPort(p: Project, port: string, filter?: string) {
   }
 }
 
+export const touches = (f: string, pattern: string) =>
+  f === pattern || f.startsWith(pattern.replace(/\/$/, '') + '/')
 export function affected(p: Project, paths: string[]) {
-  const match = (f: string, pattern: string) =>
-    f === pattern || f.startsWith(pattern.replace(/\/$/, '') + '/')
   if (!paths.length) return []
   const hits = new Set<string>()
   for (const f of paths) {
@@ -291,8 +291,8 @@ export function affected(p: Project, paths: string[]) {
       for (const [id, owner] of p.moduleFor) if (owner === module) hits.add(id)
       continue
     }
-    if (f.startsWith('.atlas/') || p.config.shared.some((dir) => match(f, dir))) return p.journeys
-    const names = p.journeys.filter((id) => p.config.journeys[id].sources.some((dir) => match(f, dir)))
+    if (f.startsWith('.atlas/') || p.config.shared.some((dir) => touches(f, dir))) return p.journeys
+    const names = p.journeys.filter((id) => p.config.journeys[id].sources.some((dir) => touches(f, dir)))
     if (!names.length) return p.journeys
     for (const id of names) hits.add(id)
   }
