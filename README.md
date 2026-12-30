@@ -224,3 +224,7 @@ A useful first request in a product checkout is “Use discover-journeys to map 
 ## Development
 
 Run `pnpm check` and `pnpm test` with Node 26. The tests use temporary directories, local Chromium, Trazo and a real OpenPencil round trip. They require no application account or booted simulator. For native smoke tests use a dedicated device, check that the manifest has one image and tree per state and profile, then inspect the captures in Trazo.
+
+## License
+
+[MIT](LICENSE)
