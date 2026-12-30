@@ -11,7 +11,7 @@ Use `atlas catalog --module NAME --json` or `atlas catalog --journey ID --json` 
 
 For setup or a live run follow [local sessions](references/local-sessions.md) for ports, fixtures, devices and cleanup. Start only missing services in scope. Use the project's local account recipe. Keep the user's session and shared accounts untouched.
 
-Run `atlas doctor --live --profile PROFILES --json` with the selected profiles. For a temporary local web server add `--web-port PORT` here and to capture. Read `required`, `checks` and `nextSteps` even on failure. Confirm checkout ownership, the expected page, native build and starting state separately. For missing tools apply the recommended fix within scope. If blocked give the exact prerequisite, directory and next command.
+Run `atlas doctor --live --profile PROFILES --json` with the selected profiles. Give doctor and capture the same `--ios UDID` or `--android SERIAL` for each selected native platform. Without a device ID, doctor can find the app on another running device. For a temporary local web server add `--web-port PORT` to both commands. Read `required`, `checks` and `nextSteps` even on failure. Confirm checkout ownership, the expected page, native build and starting state separately. For missing tools apply the recommended fix within scope. If blocked give the exact prerequisite, directory and next command.
 
 ## Capture and explain the result
 

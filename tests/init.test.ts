@@ -1,6 +1,6 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import {
   appendFileSync,
   cpSync,
@@ -197,8 +197,9 @@ test('live device checks inspect simulators and emulators only and explain missi
   tool(
     'adb',
     `case "$*" in
-   devices) echo 'physical-device device'; echo 'emulator-5554 device';;
+   devices) echo 'physical-device device'; echo 'emulator-5554 device'; echo 'emulator-5558 device';;
    "-s emulator-5554 shell pm path money.wonder.app") echo 'package:/test/Grove.apk';;
+   "-s emulator-5558 shell pm path money.wonder.app") exit 1;;
    *) echo "$*" > "${bin}/unexpected"; exit 1;;
   esac`,
   )
@@ -209,6 +210,51 @@ test('live device checks inspect simulators and emulators only and explain missi
     const result = await guidance(p, ['ios', 'android'], tools, true)
     assert.equal(result.checks.ios.state, 'detected')
     assert.equal(result.checks.android.state, 'detected')
+    assert(!existsSync(join(bin, 'unexpected')))
+    const pinned = await guidance(p, ['ios', 'android'], tools, true, undefined, {
+      ios: 'SIM-ID',
+      android: 'emulator-5554',
+    })
+    assert.equal(pinned.checks.ios.state, 'detected')
+    assert.equal(pinned.checks.android.state, 'detected')
+    const empty = await guidance(p, ['android'], tools, true, undefined, { android: 'emulator-5558' })
+    assert.equal(empty.checks.android.state, 'missing')
+    assert.match(empty.checks.android.detail, /install the test build/)
+    const res = spawnSync(
+      process.execPath,
+      [
+        cli,
+        'doctor',
+        '--root',
+        root,
+        '--live',
+        '--profile',
+        'ios,android',
+        '--ios',
+        'SIM-ID',
+        '--android',
+        'emulator-5556',
+        '--json',
+      ],
+      { encoding: 'utf8' },
+    )
+    assert.equal(res.status, 1)
+    const checked = JSON.parse(res.stdout)
+    assert.equal(checked.checks.ios.state, 'detected')
+    assert.equal(checked.checks.android.state, 'missing')
+    const absent = await guidance(p, ['ios', 'android'], tools, true, undefined, {
+      ios: 'OTHER-SIM',
+      android: 'emulator-5556',
+    })
+    assert.equal(absent.checks.ios.state, 'missing')
+    assert.equal(absent.checks.android.state, 'missing')
+    assert(absent.nextSteps.some((s) => s.includes('--android emulator-5556')))
+    await assert.rejects(
+      guidance(p, ['android'], tools, true, undefined, { android: 'physical-device' }),
+      /emulator/,
+    )
+    await assert.rejects(guidance(p, ['desktop'], tools, true, undefined, { ios: 'SIM-ID' }), /profile/)
+    await assert.rejects(guidance(p, ['ios'], tools, false, undefined, { ios: 'SIM-ID' }), /--live/)
     assert(!existsSync(join(bin, 'unexpected')))
     p.config.profiles.ios.appId = 'dev.example.missing'
     const missing = await guidance(p, ['ios'], tools, true)
