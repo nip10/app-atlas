@@ -5,7 +5,13 @@ import { catalog, initialize, loadProject, overrideWebPort } from './project.ts'
 import { capture, doctor } from './integrations/trazo.ts'
 import { device } from './integrations/device.ts'
 import { compare, compareShared } from './compare.ts'
-import { baselineStatus, importBaseline, updateBaseline } from './baseline.ts'
+import {
+  baselineStatus,
+  exportBaseline,
+  importBaseline,
+  mergeBundle,
+  updateBaseline,
+} from './baseline.ts'
 import { report } from './report.ts'
 import { selectedRuns } from './runs.ts'
 
@@ -22,6 +28,8 @@ const help = `App Atlas · capture a journey and compare its screens
   atlas baseline [--module NAME] [--journey ID]    Check the captures shared by every checkout
   atlas baseline --run ID[,ID...]                  Share clean, merged captures from this checkout
   atlas baseline --import                          Collect the best captures from every checkout
+  atlas baseline --export FILE [--profile desktop] Write the clean shared captures to one file
+  atlas baseline --from FILE                       Add the captures of an exported file
   atlas compare --shared [--module NAME] [--journey ID] [--profile desktop,ios]
   atlas review --run ID[,ID...]                    Verify and serve QA history in local Trazo
   atlas review --stop                              Stop this checkout's Trazo server
@@ -65,6 +73,8 @@ async function main() {
       out: str,
       shared: bool,
       import: bool,
+      export: str,
+      from: str,
       'fail-on-missing': bool,
     },
   })
@@ -78,7 +88,7 @@ async function main() {
     capture: ['profile', 'web-port', 'journey', 'ios', 'android', 'base', 'changed'],
     runs: [],
     compare: ['run', 'baseline', 'fail-on-missing', 'shared', 'module', 'journey', 'profile'],
-    baseline: ['run', 'import', 'module', 'journey', 'profile'],
+    baseline: ['run', 'import', 'export', 'from', 'module', 'journey', 'profile'],
     review: ['run', 'stop'],
     report: ['run', 'baseline'],
     sync: ['run', 'out', 'shared', 'module'],
@@ -137,8 +147,11 @@ async function main() {
     }
     case 'baseline': {
       const filtered = v.module ?? v.journey ?? v.profile
-      if ([v.import, v.run, filtered].filter((x) => x !== undefined).length > 1)
-        throw new Error('Use --import, --run or status filters separately.')
+      const actions = [v.import, v.run, v.from, v.export].filter((x) => x !== undefined).length
+      if (actions > 1 || (actions && filtered !== undefined && v.export === undefined))
+        throw new Error('Use --import, --run, --from, --export or status filters separately.')
+      if (v.export !== undefined) return exportBaseline(p, v.export, v)
+      if (v.from !== undefined) return mergeBundle(p, v.from)
       if (v.import) return importBaseline(p)
       if (v.run !== undefined) return updateBaseline(p, selectedRuns(v.run))
       return baselineStatus(p, v)

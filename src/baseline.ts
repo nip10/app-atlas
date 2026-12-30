@@ -1,5 +1,17 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { z } from 'zod'
 import { atomic, lock, openRun, type Run, type Shot } from './runs.ts'
 import { catalog, git, read, touches, type Project } from './project.ts'
 
@@ -80,7 +92,8 @@ function history(p: Project) {
   }
 }
 
-function candidates(p: Project, dir: string, run: Run): Candidate[] {
+type Captured = Pick<Run, 'id' | 'created' | 'git' | 'profiles' | 'journeys' | 'shots'>
+function candidates(p: Project, dir: string, run: Captured): Candidate[] {
   const commit = run.git.commit
   if (!commit) return []
   return run.profiles.flatMap((profile) =>
@@ -202,6 +215,84 @@ export function importBaseline(p: Project) {
     }
   }
   return { runs, ...store(p, found), ...baselineStatus(p) }
+}
+
+// A bundle comes from another computer. Names become paths, so accept plain ones only.
+const name = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/)
+const size = z.number().int().positive()
+const bundle = z.object({
+  version: z.literal(1),
+  project: z.string(),
+  entries: z.record(
+    z.string(),
+    z.object({
+      journey: name,
+      profile: name,
+      run: name,
+      commit: z.string().regex(/^[a-f0-9]{40,64}$/),
+      branch: z.string(),
+      dirty: z.boolean(),
+      created: z.iso.datetime(),
+      shots: z.array(z.object({ screen: name, width: size, height: size })).min(1),
+    }),
+  ),
+})
+
+/** Write the clean shared captures to one file for another computer. */
+export function exportBaseline(p: Project, file: string, filter: Filter = {}) {
+  const root = baselineDir(p)
+  const { run } = sharedRun(p, filter)
+  const wanted = new Set(run.shots.filter((s) => !s.source!.dirty).map((s) => key(s.journey, s.profile)))
+  if (!wanted.size) throw new Error('No clean shared captures to export.')
+  const index = load(p)
+  index.entries = Object.fromEntries(Object.entries(index.entries).filter(([id]) => wanted.has(id)))
+  const tmp = mkdtempSync(join(tmpdir(), 'atlas-bundle-'))
+  try {
+    writeFileSync(join(tmp, 'baseline.json'), JSON.stringify(index))
+    const out = resolve(file)
+    const shots = Object.values(index.entries).map((e) => join('shots', e.profile, e.journey, e.run))
+    execFileSync('tar', ['-czf', out, '-C', tmp, 'baseline.json', '-C', root, ...shots], {
+      // Leave macOS metadata files out of the archive.
+      env: { ...process.env, COPYFILE_DISABLE: '1' },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    return { file: out, captured: wanted.size, bytes: lstatSync(out).size }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+/** Add the captures of an exported file. The usual ranking decides which ones to keep. */
+export function mergeBundle(p: Project, file: string) {
+  const tmp = mkdtempSync(join(tmpdir(), 'atlas-bundle-'))
+  try {
+    execFileSync('tar', ['-xzf', resolve(file), '-C', tmp], { stdio: ['ignore', 'ignore', 'pipe'] })
+    const plain = (path: string) => lstatSync(join(tmp, path), { throwIfNoEntry: false })?.isFile()
+    if (!plain('baseline.json')) throw new Error('Not an exported baseline: ' + file)
+    const index = bundle.parse(JSON.parse(read(join(tmp, 'baseline.json'))))
+    if (index.project !== p.config.project)
+      throw new Error('This baseline belongs to ' + index.project + ', not ' + p.config.project + '.')
+    const found = Object.values(index.entries).flatMap((e) => {
+      const { journey, profile, commit, branch, dirty, created } = e
+      const shots = e.shots.map((s) => {
+        const path = join('shots', profile, journey, e.run, s.screen)
+        return { ...s, journey, profile, image: path + '.webp', tree: path + '.json' }
+      })
+      if (shots.some((s) => !plain(s.image) || !plain(s.tree)))
+        throw new Error('Incomplete capture ' + key(journey, profile) + ' in ' + file)
+      return candidates(p, tmp, {
+        id: e.run,
+        created,
+        git: { commit, branch, dirty },
+        profiles: [profile],
+        journeys: { [journey]: { title: journey, screens: shots.map((s) => s.screen) } },
+        shots,
+      })
+    })
+    return { ...store(p, found), ...baselineStatus(p) }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
 }
 
 /** A run-shaped view of the shared captures. Journeys can have fewer profiles than the run. */

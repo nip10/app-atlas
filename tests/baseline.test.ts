@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,7 +16,14 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { stringify } from 'yaml'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { baselineDir, baselineStatus, importBaseline, updateBaseline } from '../src/baseline.ts'
+import {
+  baselineDir,
+  baselineStatus,
+  exportBaseline,
+  importBaseline,
+  mergeBundle,
+  updateBaseline,
+} from '../src/baseline.ts'
 import { compare, compareShared } from '../src/compare.ts'
 import { syncShared } from '../src/integrations/openpencil.ts'
 import { loadProject, read, type Project } from '../src/project.ts'
@@ -210,6 +218,55 @@ test('shared boards refresh per module, skip unchanged ones and preserve edits',
   assert.equal(read(next.kept[0]), 'edited')
   assert(existsSync(next.parity) && read(next.parity) !== 'edited')
   assert.equal(read(result.exploration), 'personal')
+})
+
+test('an exported baseline moves clean captures to another computer', async () => {
+  const p = project('delta')
+  const file = join(tmp, 'delta.tgz')
+  assert.throws(() => exportBaseline(p, file), /No clean/)
+  const first = await record(p, 'accounts', 'phone', 'red')
+  updateBaseline(p, [first, await record(p, 'accounts', 'ios', 'red')])
+  writeFileSync(join(p.root, 'src/draft.ts'), 'draft')
+  await record(p, 'past', 'phone', 'red')
+  rmSync(join(p.root, 'src/draft.ts'))
+  assert.deepEqual(importBaseline(p).uncommitted, ['past/phone'])
+  assert.equal(exportBaseline(p, file, { profile: 'phone' }).captured, 1)
+
+  const remote = { ...p, home: join(tmp, 'remote') }
+  assert.deepEqual(mergeBundle(remote, file).updated, ['accounts/phone'])
+  assert.equal(compareShared(remote).rows[0].captures[0].source!.run, first)
+  assert.deepEqual(mergeBundle(remote, file).updated, [])
+
+  // An older bundle never replaces a newer capture.
+  commit(p.root, 'src/bank/list.ts', '2')
+  const newer = await record(p, 'accounts', 'phone', 'blue')
+  updateBaseline(p, [newer])
+  assert.deepEqual(mergeBundle(p, file).updated, [])
+  assert.equal(compareShared(p, { profile: 'phone' }).rows[0].captures[0].source!.run, newer)
+  assert.throws(() => mergeBundle(project('mesa'), file), /belongs to delta/)
+})
+
+test('an exported baseline cannot reach outside its own folder', async () => {
+  const p = project('ridge')
+  updateBaseline(p, [await record(p, 'past', 'phone', 'red')])
+  const dir = join(tmp, 'crafted'),
+    file = join(tmp, 'crafted.tgz')
+  mkdirSync(dir)
+  const good = join(tmp, 'ridge.tgz')
+  exportBaseline(p, good)
+  execFileSync('tar', ['-xzf', good, '-C', dir])
+  const pack = () => execFileSync('tar', ['-czf', file, '-C', dir, 'baseline.json', 'shots'])
+  const index = JSON.parse(read(join(dir, 'baseline.json')))
+  const entry = index.entries['past/phone']
+  const image = join(dir, 'shots/phone/past', entry.run, 'past.webp')
+  rmSync(image)
+  symlinkSync('/etc/hosts', image)
+  pack()
+  assert.throws(() => mergeBundle(p, file), /Incomplete capture/)
+  entry.run = '../../../outside'
+  writeFileSync(join(dir, 'baseline.json'), JSON.stringify(index))
+  pack()
+  assert.throws(() => mergeBundle(p, file))
 })
 
 test('the CLI keeps shared and per-run options apart', () => {

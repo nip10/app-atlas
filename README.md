@@ -173,7 +173,16 @@ atlas sync --shared --json                         # refresh one pair of boards 
 - **Missing** also covers captures whose journey has since gained, lost or renamed a state.
 - **Boards** go to `modules/NAME/journeys.jam` and `parity.jam` in the design directory, or to `shared/` for a flat project. Each screen shows its own revision. Unchanged boards are left alone. An edited board is renamed with `-edited-` and a timestamp before the new one is written. `exploration.fig` is never touched.
 
-Trazo review still needs a run from the current checkout, because it reads that checkout's native history. The baseline is local to this computer.
+Trazo review still needs a run from the current checkout, because it reads that checkout's native history.
+
+#### Moving captures between computers
+
+```sh
+atlas baseline --export captures.tgz --profile desktop,phone --json
+atlas baseline --from captures.tgz --json
+```
+
+Export writes clean captures only. `--from` applies the same rules as every other import, so an old file never replaces a newer capture and unknown commits are left out. Fetch the project's history first. A CI job can capture on each merge, publish the file and let any computer pull it. The file holds screenshots and the text on them. Publish it only where that data may be seen.
 
 ### Multiple agents
 
