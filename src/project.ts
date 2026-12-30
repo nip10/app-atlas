@@ -1,7 +1,16 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parse, stringify } from 'yaml'
 import { z } from 'zod'
@@ -12,6 +21,9 @@ const label = z.string().trim().min(1)
 const flow = z.strictObject({
   title: label.optional(),
   screens: z.array(slug).min(1),
+  profiles: z.array(slug).min(1).optional(),
+  fixture: z.union([slug, z.record(slug, slug)]).optional(),
+  precondition: label.optional(),
   flows: z.record(slug, slug).default({}),
   sources: z.array(label).default([]),
 })
@@ -35,7 +47,8 @@ const rule = z.strictObject({
 export const settings = z.strictObject({
   project: slug,
   profiles: z.record(slug, profile),
-  journeys: z.record(slug, flow),
+  journeys: z.record(slug, flow).default({}),
+  modules: z.array(slug).min(1).optional(),
   guidelines: z.array(label).default([]),
   directory: label.optional(),
   shared: z.array(label).default([]),
@@ -79,12 +92,59 @@ export function locate(cwd: string) {
     dir = dirname(dir)
   }
 }
+function loadModules(folder: string, config: z.infer<typeof settings>) {
+  const moduleFor = new Map<string, string>()
+  const parity = join(folder, 'parity.yaml')
+  const rules = expectations.parse(existsSync(parity) ? (parse(read(parity)) ?? {}) : {})
+  if (!config.modules) return { rules, moduleFor, flowRoot: join(folder, 'flows') }
+  if (Object.keys(config.journeys).length || existsSync(parity) || existsSync(join(folder, 'flows')))
+    throw new Error('Move root journeys, parity and flows into modules before enabling modules.')
+  const flowRoot = join(folder, 'modules')
+  if (!lstatSync(flowRoot).isDirectory()) throw new Error('Expected a local Atlas modules directory.')
+  const names = new Set(config.modules)
+  if (names.size !== config.modules.length) throw new Error('Duplicate Atlas module.')
+  // Trazo recursively scans the entire directory. Never include a stray module
+  // or follow a link to flows outside the declared catalog.
+  for (const entry of readdirSync(flowRoot, { recursive: true, withFileTypes: true })) {
+    const path = relative(flowRoot, join(entry.parentPath, entry.name))
+    const [name, dir, file, ...rest] = path.split(sep)
+    if (
+      entry.isSymbolicLink() ||
+      (!names.has(name) && (entry.isDirectory() || /\.ya?ml$/.test(entry.name))) ||
+      (entry.isFile() && entry.name.endsWith('.flow.yaml') && (dir !== 'flows' || !file || rest.length))
+    )
+      throw new Error('Unexpected Atlas module path: ' + path)
+  }
+  for (const name of config.modules) {
+    const dir = join(flowRoot, name)
+    const journeys = z.record(slug, flow).parse(parse(read(join(dir, 'journeys.yaml'))))
+    if (!Object.keys(journeys).length) throw new Error('Empty Atlas module ' + name)
+    const screens = new Set<string>()
+    for (const [id, journey] of Object.entries(journeys)) {
+      if (moduleFor.has(id))
+        throw new Error('Duplicate journey ' + id + ' in ' + moduleFor.get(id) + ' and ' + name)
+      moduleFor.set(id, name)
+      config.journeys[id] = journey
+      journey.screens.forEach((screen) => screens.add(screen))
+    }
+    const file = join(dir, 'parity.yaml')
+    if (existsSync(file)) {
+      for (const [screen, rule] of Object.entries(expectations.parse(parse(read(file)) ?? {}))) {
+        if (!screens.has(screen)) throw new Error('No matching screen for ' + screen + ' in ' + name)
+        if (Object.hasOwn(rules, screen))
+          throw new Error('Duplicate parity rule ' + screen + ' in ' + name)
+        rules[screen] = rule
+      }
+    }
+  }
+  return { rules, moduleFor, flowRoot }
+}
+
 export function loadProject(root: string) {
   root = locate(root)
   const folder = join(root, '.atlas')
   const config = settings.parse(parse(read(join(folder, 'config.yaml'))))
-  const parity = join(folder, 'parity.yaml')
-  const rules = expectations.parse(existsSync(parity) ? (parse(read(parity)) ?? {}) : {})
+  const { rules, moduleFor, flowRoot } = loadModules(folder, config)
   const profiles = Object.keys(config.profiles)
   const journeys = Object.keys(config.journeys)
   if (!profiles.length || !journeys.length)
@@ -94,6 +154,17 @@ export function loadProject(root: string) {
     if (new Set(j.screens).size !== j.screens.length)
       throw new Error('Use distinct state names for repeated screens in ' + name)
     j.screens.forEach((s) => screens.add(s))
+    const supported = j.profiles ?? profiles
+    if (new Set(supported).size !== supported.length || supported.some((id) => !profiles.includes(id)))
+      throw new Error('Unknown or duplicate profile in ' + name)
+    const fixture = j.fixture
+    if (
+      fixture &&
+      typeof fixture !== 'string' &&
+      (Object.keys(fixture).length !== supported.length ||
+        supported.some((id) => !Object.hasOwn(fixture, id)))
+    )
+      throw new Error('Provide exactly one fixture for each supported profile in ' + name)
     for (const key of Object.keys(j.flows)) {
       if (![...profiles, 'web', 'ios', 'android'].includes(key))
         throw new Error('Unknown flow override ' + key)
@@ -112,7 +183,76 @@ export function loadProject(root: string) {
   const design = config.directory
     ? resolve(root, config.directory.replace(/^~\//, homedir() + '/'))
     : join(homedir(), 'Design', config.project)
-  return { root, folder, config, rules, profiles, journeys, storage, home, workspace, design }
+  return {
+    root,
+    folder,
+    config,
+    rules,
+    profiles,
+    journeys,
+    storage,
+    home,
+    workspace,
+    design,
+    moduleFor,
+    flowRoot,
+  }
+}
+export function flowFor(p: Project, id: string, profile: string) {
+  const overrides = p.config.journeys[id].flows
+  return overrides[profile] ?? overrides[p.config.profiles[profile].platform] ?? id
+}
+export function flowPath(p: Project, id: string, profile: string) {
+  const module = p.moduleFor.get(id)
+  const dir = module ? join(p.flowRoot, module, 'flows') : p.flowRoot
+  return join(dir, flowFor(p, id, profile) + '.flow.yaml')
+}
+
+export function catalog(
+  p: Project,
+  filter: { module?: string; profile?: string; journey?: string; changed?: boolean; base?: string } = {},
+) {
+  if (filter.base !== undefined && !filter.changed) throw new Error('--base requires --changed')
+  const modules = select(p.config.modules ?? [], filter.module)
+  const profiles = select(p.profiles, filter.profile)
+  const dirty = filter.changed ? changed(p, filter.base) : p.journeys
+  const journeys = select(p.journeys, filter.journey).flatMap((id) => {
+    if (!dirty.includes(id)) return []
+    const module = p.moduleFor.get(id)
+    if (module && !modules.includes(module)) return []
+    const j = p.config.journeys[id]
+    const targets = profiles
+      .filter((k) => !j.profiles || j.profiles.includes(k))
+      .map((profile) => ({
+        profile,
+        flow: relative(p.root, flowPath(p, id, profile)),
+        fixture: typeof j.fixture === 'string' ? j.fixture : j.fixture?.[profile],
+      }))
+    return targets.length
+      ? [
+          {
+            module,
+            id,
+            title: j.title ?? id,
+            screens: j.screens,
+            sources: j.sources,
+            precondition: j.precondition,
+            targets,
+          },
+        ]
+      : []
+  })
+  return {
+    project: p.config.project,
+    modules,
+    journeys,
+    counts: {
+      journeys: journeys.length,
+      screens: new Set(journeys.flatMap((j) => j.screens)).size,
+      flows: new Set(journeys.flatMap((j) => j.targets.map((t) => t.flow))).size,
+      targets: journeys.reduce((n, j) => n + j.targets.length, 0),
+    },
+  }
 }
 export function select(all: string[], filter?: string) {
   if (filter === undefined) return all
@@ -146,6 +286,11 @@ export function affected(p: Project, paths: string[]) {
   if (!paths.length) return []
   const hits = new Set<string>()
   for (const f of paths) {
+    const module = /^\.atlas\/modules\/([^/]+)\//.exec(f)?.[1]
+    if (module && p.config.modules?.includes(module)) {
+      for (const [id, owner] of p.moduleFor) if (owner === module) hits.add(id)
+      continue
+    }
     if (f.startsWith('.atlas/') || p.config.shared.some((dir) => match(f, dir))) return p.journeys
     const names = p.journeys.filter((id) => p.config.journeys[id].sources.some((dir) => match(f, dir)))
     if (!names.length) return p.journeys

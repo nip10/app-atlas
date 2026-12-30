@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { stringify, parse } from 'yaml'
 import sharp from 'sharp'
 import { chromium } from 'playwright'
-import { changed, select, read, type Project } from '../project.ts'
+import { catalog, changed, flowFor, flowPath, select, read, type Project } from '../project.ts'
 import { guidance, needsNativeConfig } from '../readiness.ts'
 import { atomic, lock, newRun, runDir, type Shot } from '../runs.ts'
 
@@ -24,10 +24,6 @@ const toolEnv = () => ({
   MAESTRO_CLI_NO_ANALYTICS: '1',
 })
 export const entry = join(modules, '@sivefunc/trazo/main.js')
-const flowFor = (p: Project, journey: string, profile: string) => {
-  const overrides = p.config.journeys[journey].flows
-  return overrides[profile] ?? overrides[p.config.profiles[profile].platform] ?? journey
-}
 export function configure(p: Project, name: string | undefined, dir: string) {
   const app: Record<string, string> = { kind: 'app' }
   for (const profile of [
@@ -46,7 +42,7 @@ export function configure(p: Project, name: string | undefined, dir: string) {
   writeFileSync(
     file,
     stringify({
-      flows: join(p.folder, 'flows'),
+      flows: p.flowRoot,
       store: name ? join(p.storage, 'trazo', name) : dir,
       startView: name ? undefined : 'map',
       devices: { physical: 'refuse' },
@@ -67,6 +63,11 @@ async function trazo(p: Project, config: string, args: string[]) {
       maxBuffer: 32 * 1024 * 1024,
     },
   ).catch((e) => {
+    if (args[0] === 'validate' && e.stdout?.trimStart().startsWith('{')) {
+      // Validation exits nonzero for invalid flows. Preserve the structured
+      // diagnostics so module manifest notices cannot hide the actual error.
+      return { stdout: e.stdout as string }
+    }
     throw new Error(
       'Trazo ' +
         args[0] +
@@ -80,18 +81,46 @@ async function trazo(p: Project, config: string, args: string[]) {
 async function validate(p: Project, names: string[], journeys: string[], allowPlaceholders = false) {
   const config = configure(p, names[0], join(p.storage, 'config'))
   const check = await trazo(p, config, ['validate'])
+  if (p.config.modules) {
+    // Trazo flags the two Atlas manifests alongside each module's flow directory.
+    const manifests = new Set(
+      p.config.modules.flatMap((name) =>
+        ['journeys.yaml', 'parity.yaml'].map((file) => join(p.flowRoot, name, file)),
+      ),
+    )
+    check.diagnostics = check.diagnostics.filter(
+      (d: { code: string; file: string }) => d.code !== 'not-a-flow-file' || !manifests.has(d.file),
+    )
+  }
   if (!check.ok) throw new Error(JSON.stringify(check.diagnostics))
   for (const name of names) {
     const profile = p.config.profiles[name]
     if (!allowPlaceholders && needsNativeConfig(profile))
       throw new Error('Set the appId and scheme for ' + name + ' in .atlas/config.yaml')
-    const flows = journeys.map((j) => flowFor(p, j, name))
+    const supported = journeys.filter((id) =>
+      (p.config.journeys[id].profiles ?? p.profiles).includes(name),
+    )
+    const flows = supported.map((j) => flowFor(p, j, name))
     if (new Set(flows).size !== flows.length)
       throw new Error('Each journey needs a distinct flow for ' + name)
-    for (const flow of flows) {
-      const file = join(p.folder, 'flows', flow + '.flow.yaml')
-      if (!existsSync(file) || parse(read(file)).name !== flow)
-        throw new Error('Expected flow ' + flow + ' in ' + file)
+    for (const [index, flow] of flows.entries()) {
+      const file = flowPath(p, supported[index], name)
+      const doc = existsSync(file) ? parse(read(file)) : undefined
+      if (doc?.name !== flow) throw new Error('Expected flow ' + flow + ' in ' + file)
+      // Trazo validates syntax and references. Check the Atlas state sequence
+      // for self-contained flows before touching the app. Composed flows are
+      // checked against the expanded steps at capture time.
+      if (p.config.modules && !doc.from && !doc.steps.some((s: { use?: unknown }) => s.use)) {
+        const screens = p.config.journeys[supported[index]].screens
+        const actual = doc.steps
+          .filter(
+            (s: { screen?: string; only?: string[] }) =>
+              s.screen && screens.includes(s.screen) && (!s.only || s.only.includes(profile.platform)),
+          )
+          .map((s: Step) => s.screen)
+        if (actual.join() !== screens.join())
+          throw new Error('Expected ' + screens.join(' → ') + ' in ' + file + ' for ' + name)
+      }
     }
   }
   return check
@@ -100,6 +129,7 @@ async function validate(p: Project, names: string[], journeys: string[], allowPl
 export async function doctor(p: Project, filter?: string, live = false, webPort?: string) {
   const names = select(p.profiles, filter)
   const validation = await validate(p, names, p.journeys, live)
+  const inventory = catalog(p, { profile: filter })
   const platforms = names.map((k) => p.config.profiles[k].platform)
   const installed = (tool: string) => spawnSync('which', [tool], { stdio: 'ignore' }).status === 0
   const required: Record<string, boolean> = {}
@@ -141,7 +171,9 @@ export async function doctor(p: Project, filter?: string, live = false, webPort?
     versions,
     required,
     missingGuidelines,
-    journeys: p.journeys,
+    journeys: inventory.journeys.map((j) => j.id),
+    modules: inventory.modules,
+    counts: inventory.counts,
     checks,
     nextSteps,
     storage: p.storage,
@@ -193,7 +225,7 @@ async function save(
 }
 
 export async function capture(p: Project, options: Options = {}) {
-  const names = select(p.profiles, options.profile)
+  const requested = select(p.profiles, options.profile)
   const dirty = options.changed ? changed(p, options.base) : p.journeys
   const journeys = select(p.journeys, options.journey).filter((k) => dirty.includes(k))
   if (!journeys.length)
@@ -204,6 +236,29 @@ export async function capture(p: Project, options: Options = {}) {
         'No run was created. To capture explicitly, rerun the same command without --changed and --base.',
       ],
     }
+  // A run has a rectangular journey/profile matrix. Never attempt a native-only
+  // flow in a browser or silently omit an explicitly requested profile.
+  const names = requested.filter((profile) =>
+    journeys.every((id) => (p.config.journeys[id].profiles ?? p.profiles).includes(profile)),
+  )
+  if (!names.length || (options.profile !== undefined && names.length !== requested.length))
+    throw new Error(
+      'Unsupported journey/profile combination. Use atlas catalog --json and split captures by supported profile and fixture.',
+    )
+  for (const name of names) {
+    const fixtures = new Set(
+      journeys
+        .map((id) => {
+          const fixture = p.config.journeys[id].fixture
+          return typeof fixture === 'string' ? fixture : fixture?.[name]
+        })
+        .filter(Boolean),
+    )
+    if (fixtures.size > 1)
+      throw new Error(
+        'Select journeys using the same fixture for ' + name + '. See atlas catalog --json.',
+      )
+  }
   await validate(p, names, journeys)
   for (const name of names) {
     const platform = p.config.profiles[name].platform

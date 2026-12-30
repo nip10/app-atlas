@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync, existsSync, readdirSync, rmdirSync, writeFileSync, renameSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { revision, read, digest, type Project, type Profile } from './project.ts'
+import { catalog, revision, read, digest, type Project, type Profile } from './project.ts'
 
 export interface Shot {
   profile: string
@@ -23,6 +23,7 @@ export interface Run {
   trazo?: Record<string, string>
   journeys: Record<string, { title: string; screens: string[] }>
   partial: boolean
+  catalog?: ReturnType<typeof catalog>['journeys']
   shots: Shot[]
 }
 export function lock(home: string, key: string) {
@@ -60,6 +61,9 @@ export function newRun(p: Project, profiles: string[], journeys: string[]): Run 
       ]),
     ),
     partial: profiles.length !== p.profiles.length || journeys.length !== p.journeys.length,
+    catalog: p.config.modules
+      ? catalog(p, { journey: journeys.join(','), profile: profiles.join(',') }).journeys
+      : undefined,
     shots: [],
   }
 }

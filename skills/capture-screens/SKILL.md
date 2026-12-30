@@ -5,7 +5,9 @@ description: Guide App Atlas screenshot and UI tree capture across browsers, iOS
 
 ## Check the requested scope
 
-Read `.atlas/config.yaml`, the selected flow, design guides and `.atlas/SETUP.md` if present. For an unconfigured project use `discover-journeys`. Derive profiles and journey names from the project. For a status question inspect without starting anything.
+Read `.atlas/config.yaml`, the selected flow, design guides and `.atlas/SETUP.md` if present. For an unconfigured project use `discover-journeys`. For a status question inspect without starting anything.
+
+Use `atlas catalog --module NAME --json` or `atlas catalog --journey ID --json` to resolve exact flow paths, supported profiles and starting state. Preview branch scope with `atlas catalog --changed --base REF --json`. Separate incompatible fixtures, roles, fresh installs and write operations into distinct runs. Atlas lists prerequisites. The operator must supply the actual fixture and verify the build before capture.
 
 For setup or a live run follow [local sessions](references/local-sessions.md) for ports, fixtures, devices and cleanup. Start only missing services in scope. Use the project's local account recipe. Keep the user's session and shared accounts untouched.
 

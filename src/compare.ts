@@ -89,6 +89,7 @@ export function compare(p: Project, id?: string, baseline?: string) {
     created: run.created,
     git: run.git,
     profiles: run.profiles,
+    catalog: run.catalog,
     platforms: run.platforms,
     partial: run.partial,
     dir,
