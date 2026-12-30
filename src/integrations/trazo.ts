@@ -6,7 +6,7 @@ import { stringify, parse } from 'yaml'
 import sharp from 'sharp'
 import { chromium } from 'playwright'
 import { catalog, changed, flowFor, flowPath, select, read, type Project } from '../project.ts'
-import { guidance, needsNativeConfig } from '../readiness.ts'
+import { guidance, needsNativeConfig, type NativeTargets } from '../readiness.ts'
 import { atomic, lock, newRun, runDir, type Shot } from '../runs.ts'
 
 const modules = join(import.meta.dirname, '../../node_modules')
@@ -126,7 +126,13 @@ async function validate(p: Project, names: string[], journeys: string[], allowPl
   return check
 }
 
-export async function doctor(p: Project, filter?: string, live = false, webPort?: string) {
+export async function doctor(
+  p: Project,
+  filter?: string,
+  live = false,
+  webPort?: string,
+  targets: NativeTargets = {},
+) {
   const names = select(p.profiles, filter)
   const validation = await validate(p, names, p.journeys, live)
   const inventory = catalog(p, { profile: filter })
@@ -153,7 +159,7 @@ export async function doctor(p: Project, filter?: string, live = false, webPort?
       JSON.parse(read(join(modules, k, 'package.json'))).version,
     ]),
   )
-  const { checks, nextSteps } = await guidance(p, names, required, live, webPort)
+  const { checks, nextSteps } = await guidance(p, names, required, live, webPort, targets)
   const missingGuidelines = p.config.guidelines.filter((f) => !existsSync(join(p.root, f)))
   if (missingGuidelines.length)
     nextSteps.unshift(

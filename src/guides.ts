@@ -22,7 +22,7 @@ const instructions = [
   '  Confirm ownership before use. Run `atlas doctor --live --profile <profiles> --json`, then',
   '  `atlas capture --journey <ids> --profile <profiles> --json` for one fixture at a time.',
   '  Preview scope with `atlas catalog --changed --base <ref> --json`. For a temporary web port,',
-  '  pass `--web-port <port>` to both. For native pass `--ios <udid>` or `--android <serial>`.',
+  '  pass `--web-port <port>` to both. Pass the same `--ios <udid>` or `--android <serial>` to both.',
   '  For interactive discovery use `atlas device` (agent-device). Close it before capture.',
   '- Use `review-parity` to run `atlas compare --run <id> --json` and inspect the screenshots.',
   '  For QA, run `atlas review --run <id> --json` and link to the verified Trazo view.',

@@ -66,7 +66,9 @@ export function needsNativeConfig(profile: Profile) {
   )
 }
 
-async function nativeProbe(profile: Profile): Promise<Probe> {
+export type NativeTargets = { ios?: string; android?: string }
+
+async function nativeProbe(profile: Profile, target?: string): Promise<Probe> {
   const ios = profile.platform === 'ios'
   const tool = ios ? 'xcrun' : 'adb'
   const list = ios ? ['simctl', 'list', 'devices', 'booted', '--json'] : ['devices']
@@ -80,9 +82,14 @@ async function nativeProbe(profile: Profile): Promise<Probe> {
           .flat()
           .map((d) => d.udid)
       : [...output.matchAll(/^(emulator-\d+)\s+device\b/gm)].map((m) => m[1])
+    if (target && !ids.includes(target))
+      return {
+        state: 'missing',
+        detail: 'Could not find the selected ' + kind + ' ' + target + '. Check ' + inspect + '.',
+      }
     if (!ids.length)
       return { state: 'missing', detail: 'Boot a dedicated ' + kind + ' and check ' + inspect + '.' }
-    for (const id of ids) {
+    for (const id of target ? [target] : ids) {
       try {
         const path = await run(
           ios
@@ -97,9 +104,8 @@ async function nativeProbe(profile: Profile): Promise<Probe> {
               profile.appId +
               ' on a running ' +
               kind +
-              '. Confirm a dedicated test build before passing --' +
-              profile.platform +
-              '.',
+              (target ? ' ' + target : '') +
+              '. Confirm the dedicated test build before capture.',
           }
       } catch {
         // simctl exits nonzero when the app is absent. Check the remaining devices.
@@ -125,7 +131,20 @@ export async function guidance(
   required: Record<string, boolean>,
   live: boolean,
   webPort?: string,
+  targets: NativeTargets = {},
 ) {
+  let deviceFlags = ''
+  for (const platform of ['ios', 'android'] as const) {
+    const id = targets[platform]
+    if (id === undefined) continue
+    if (!live) throw new Error('--' + platform + ' requires --live')
+    if (!names.some((name) => p.config.profiles[name].platform === platform))
+      throw new Error('Select a matching profile for --' + platform)
+    if (platform === 'android' && !/^emulator-\d+$/.test(id))
+      throw new Error('Select an Android emulator with --android emulator-PORT')
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(id)) throw new Error('Specify a simulator UDID with --ios')
+    deviceFlags += ' --' + platform + ' ' + id
+  }
   const missingTools = Object.keys(required).filter((k) => !required[k])
   const nextSteps = missingTools.map((k) => fixes[k])
   const checks: Record<string, Probe> = {}
@@ -142,14 +161,19 @@ export async function guidance(
       }
       const key = profile.platform + '-' + (profile.platform === 'web' ? profile.url : profile.appId)
       if (!probes.has(key))
-        probes.set(key, profile.platform === 'web' ? webProbe(profile.url!) : nativeProbe(profile))
+        probes.set(
+          key,
+          profile.platform === 'web'
+            ? webProbe(profile.url!)
+            : nativeProbe(profile, targets[profile.platform]),
+        )
       checks[name] = await probes.get(key)!
       if (checks[name].state !== 'detected' && !nextSteps.includes(checks[name].detail))
         nextSteps.push(checks[name].detail)
     }
   }
   const portFlag = webPort ? ' --web-port ' + webPort : ''
-  const scope = ' --profile ' + names.join(',') + portFlag
+  const scope = ' --profile ' + names.join(',') + portFlag + deviceFlags
   const available = web.filter((name) => checks[name]?.state === 'detected')
   if (!live || nextSteps.length)
     nextSteps.push('Run atlas doctor --live' + scope + ' --json after setup.')
@@ -171,6 +195,18 @@ export async function guidance(
       (name) => p.config.profiles[name].platform === platform && checks[name]?.state === 'detected',
     )
     if (!native.length || !required.maestro) continue
+    if (targets[platform]) {
+      nextSteps.push(
+        'Use --' +
+          platform +
+          ' ' +
+          targets[platform] +
+          ' for atlas capture with ' +
+          native.join(', ') +
+          '.',
+      )
+      continue
+    }
     const list = platform === 'ios' ? 'xcrun simctl list devices booted' : 'adb devices'
     nextSteps.push(
       'Identify a dedicated test device with ' +

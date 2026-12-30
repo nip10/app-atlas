@@ -12,7 +12,7 @@ const help = `App Atlas · capture a journey and compare its screens
 
   atlas init [--name slug | --preset wondermoney]   Set up .atlas and refresh AGENTS.md and CLAUDE.md
   atlas catalog [--module NAME] [--journey ID] [--profile desktop,ios] [--changed [--base main]]
-  atlas doctor [--profile desktop,phone] [--live]   Check local ports and native test builds with --live
+  atlas doctor [--profile desktop,phone] [--live [--ios UDID] [--android SERIAL]]
   atlas device --ios UDID | --android SERIAL -- open APP_ID
   atlas capture [--journey account] [--profile desktop,ios] [--ios UDID] [--android SERIAL]
                 [--changed [--base main]]
@@ -65,7 +65,7 @@ async function main() {
   const allowed: Record<string, string[]> = {
     init: ['name', 'preset'],
     catalog: ['module', 'journey', 'profile', 'changed', 'base'],
-    doctor: ['profile', 'live', 'web-port'],
+    doctor: ['profile', 'live', 'web-port', 'ios', 'android'],
     device: ['ios', 'android'],
     capture: ['profile', 'web-port', 'journey', 'ios', 'android', 'base', 'changed'],
     runs: [],
@@ -99,7 +99,7 @@ async function main() {
     case 'catalog':
       return catalog(p, v)
     case 'doctor': {
-      const result = await doctor(p, v.profile, v.live, v['web-port'])
+      const result = await doctor(p, v.profile, v.live, v['web-port'], v)
       if (!result.ok) process.exitCode = 1
       return result
     }

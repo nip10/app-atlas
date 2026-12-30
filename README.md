@@ -123,7 +123,8 @@ Start each local web server yourself. Boot dedicated simulators or emulators and
 atlas doctor --json
 atlas doctor --live --profile desktop,phone --json
 atlas capture --profile desktop,phone --journey orders --json
-atlas capture --ios "$IOS_UDID" --android "$ANDROID_SERIAL" --json
+atlas doctor --live --profile ios,android --ios "$IOS_UDID" --android "$ANDROID_SERIAL" --json
+atlas capture --profile ios,android --ios "$IOS_UDID" --android "$ANDROID_SERIAL" --json
 atlas runs --json
 atlas compare --run "$RUN_ID" --json
 atlas review --run "$RUN_ID" --json
