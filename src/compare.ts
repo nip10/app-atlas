@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { digest, read, type Project } from './project.ts'
-import { openRun, type Shot } from './runs.ts'
+import { SHARED, sharedRun } from './baseline.ts'
+import { openRun, type Run, type Shot } from './runs.ts'
 
 type Tree = { id?: string; role?: string; text?: string; children?: Tree[] }
 const normalized = (value: string) => value.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ')
@@ -30,13 +31,26 @@ function inspect(tree: Tree) {
 export type Review = ReturnType<typeof compare>
 export type Row = Review['rows'][number]
 export function compare(p: Project, id?: string, baseline?: string) {
-  const { run, dir } = openRun(p, id)
-  const base = baseline ? openRun(p, baseline) : undefined
+  return review(p, openRun(p, id), baseline)
+}
+export function compareShared(p: Project, filter: Parameters<typeof sharedRun>[1] = {}) {
+  const shared = sharedRun(p, filter)
+  if (!shared.run.shots.length)
+    throw new Error('No shared captures for this selection. Run atlas baseline --import first.')
+  return review(p, shared)
+}
+function review(p: Project, { run, dir }: { run: Run; dir: string }, baseline?: string) {
+  const base = baseline === SHARED ? sharedRun(p) : baseline ? openRun(p, baseline) : undefined
   const rows = Object.entries(run.journeys).flatMap(([journey, { title, screens }]) =>
     screens.map((screen) => {
       const rule = p.rules[screen] ?? { checks: [], notes: [] }
       const matches = (s: Shot) => s.journey === journey && s.screen === screen
-      const columns = run.profiles.map((profile) => {
+      // Shared journeys list only the profiles that support them and have a capture.
+      const profiles =
+        run.id === SHARED
+          ? run.profiles.filter((k) => run.shots.some((s) => matches(s) && s.profile === k))
+          : run.profiles
+      const columns = profiles.map((profile) => {
         const shot = run.shots.find((s) => matches(s) && s.profile === profile)
         if (!shot) throw new Error('Incomplete capture. Missing ' + [journey, screen, profile].join('/'))
         const image = join(dir, shot.image),

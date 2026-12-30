@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { mkdirSync, existsSync, readdirSync, rmdirSync, writeFileSync, renameSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
+import type { Source } from './baseline.ts'
 import { catalog, revision, read, digest, type Project, type Profile } from './project.ts'
 
 export interface Shot {
@@ -11,6 +12,8 @@ export interface Shot {
   tree: string
   width: number
   height: number
+  // Set for shared captures, where each journey can come from a different run.
+  source?: Source & { outdated: boolean }
 }
 export interface Run {
   id: string

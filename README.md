@@ -155,6 +155,35 @@ The local server remains available after the command exits. Reload Trazo after a
 
 Use Trazo for QA and OpenPencil for design review. Report missing capabilities before proposing another interface. Only use the optional offline `atlas report --run "$RUN_ID" --json` export when someone explicitly requests HTML.
 
+### Shared baseline
+
+Captures belong to the checkout that made them. The shared baseline keeps the best capture of each journey and profile for the whole project under `~/.atlas/projects/PROJECT/baseline`, so it survives deleted worktrees and any checkout can use it.
+
+```sh
+atlas baseline --json                              # coverage, outdated and missing captures
+atlas baseline --run "$RUN_ID" --json              # share a capture after merging
+atlas baseline --import --json                     # collect the best captures from every checkout
+atlas compare --shared --module accounts --json
+atlas compare --run "$RUN_ID" --baseline shared --json
+atlas sync --shared --json                         # refresh one pair of boards per module
+```
+
+- **Merged work only.** `--run` needs a clean capture of a commit reachable from HEAD. A release merge on another branch counts when its files match a commit that is. `--import` also accepts captures made with uncommitted changes, lists them under `uncommitted`, and replaces them as soon as a clean one exists. Otherwise the newest revision wins.
+- **Outdated** means a declared source or shared path changed between the capture and HEAD. The screen may still look the same. Changes outside the declared sources, such as an API, are not detected.
+- **Missing** also covers captures whose journey has since gained, lost or renamed a state.
+- **Boards** go to `modules/NAME/journeys.jam` and `parity.jam` in the design directory, or to `shared/` for a flat project. Each screen shows its own revision. Unchanged boards are left alone. An edited board is renamed with `-edited-` and a timestamp before the new one is written. `exploration.fig` is never touched.
+
+Trazo review still needs a run from the current checkout, because it reads that checkout's native history.
+
+#### Moving captures between computers
+
+```sh
+atlas baseline --export captures.tgz --profile desktop,phone --json
+atlas baseline --from captures.tgz --json
+```
+
+Export writes clean captures only. `--from` applies the same rules as every other import, so an old file never replaces a newer capture and unknown commits are left out. Fetch the project's history first. A CI job can capture on each merge, publish the file and let any computer pull it. The file holds screenshots and the text on them. Publish it only where that data may be seen.
+
 ### Multiple agents
 
 Use a separate worktree, web port and device per simultaneous job. Atlas stores captures under `~/.atlas/projects/PROJECT/WORKTREE/runs/ID` and Trazo history alongside the runs. `ATLAS_HOME` relocates the data and locks. Use one home for jobs that share devices. Locks protect a single Atlas command at a time. Interactive sessions span multiple commands, so dedicate their devices until closed.
