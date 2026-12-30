@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util'
 import { existsSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { initialize, loadProject, overrideWebPort } from './project.ts'
+import { catalog, initialize, loadProject, overrideWebPort } from './project.ts'
 import { capture, doctor } from './integrations/trazo.ts'
 import { device } from './integrations/device.ts'
 import { compare } from './compare.ts'
@@ -11,6 +11,7 @@ import { selectedRuns } from './runs.ts'
 const help = `App Atlas · capture a journey and compare its screens
 
   atlas init [--name slug | --preset wondermoney]   Set up .atlas and refresh AGENTS.md and CLAUDE.md
+  atlas catalog [--module NAME] [--journey ID] [--profile desktop,ios] [--changed [--base main]]
   atlas doctor [--profile desktop,phone] [--live]   Check local ports and native test builds with --live
   atlas device --ios UDID | --android SERIAL -- open APP_ID
   atlas capture [--journey account] [--profile desktop,ios] [--ios UDID] [--android SERIAL]
@@ -45,6 +46,7 @@ async function main() {
       name: str,
       preset: str,
       profile: str,
+      module: str,
       'web-port': str,
       journey: str,
       changed: bool,
@@ -62,6 +64,7 @@ async function main() {
     throw new Error('Unexpected arguments ' + positionals.join(' '))
   const allowed: Record<string, string[]> = {
     init: ['name', 'preset'],
+    catalog: ['module', 'journey', 'profile', 'changed', 'base'],
     doctor: ['profile', 'live', 'web-port'],
     device: ['ios', 'android'],
     capture: ['profile', 'web-port', 'journey', 'ios', 'android', 'base', 'changed'],
@@ -93,6 +96,8 @@ async function main() {
   const p = loadProject(root)
   if (v['web-port'] !== undefined) overrideWebPort(p, v['web-port'], v.profile)
   switch (command) {
+    case 'catalog':
+      return catalog(p, v)
     case 'doctor': {
       const result = await doctor(p, v.profile, v.live, v['web-port'])
       if (!result.ok) process.exitCode = 1

@@ -5,6 +5,8 @@ description: Guide design exploration, flow changes and layout alternatives in O
 
 ## Establish the starting point
 
+Find the affected module with `atlas catalog --json`. Check its journeys, screen IDs, fixture and parity expectations before choosing reference states. Label the working copy with the module and proposed task. For a new task, record the proposed navigation and variants in the OpenPencil working copy. When implementing the chosen design, use `discover-journeys` to update the committed definitions alongside the feature, then capture and verify the implemented states in Trazo.
+
 Read the brief, project design guides and relevant Trazo captures. Confirm the checkout, journey, platform and smallest supported width. State which references are available and which screens or constraints are missing. If evidence is needed, use `capture-screens` or `review-parity`. A standalone concept can proceed with clearly stated assumptions.
 
 Locate `exploration.fig` using previous sync output or the project's design directory. If missing and a capture exists, use `sync-openpencil` to create the starting file. Preserve manual work. Create a uniquely named working copy before editing. Leave `journeys.jam` and `parity.jam` alone.

@@ -5,7 +5,7 @@ description: Review App Atlas captures in Trazo for missing actions, inconsisten
 
 ## Verify the evidence
 
-Read `.atlas/config.yaml`, `.atlas/parity.yaml` and referenced design guides. Use the requested run ID or resolve a suitable completed run with `atlas runs --json`. If a capture just failed or skipped, say so and avoid silently selecting another. If no suitable run exists, use `capture-screens` or provide its first actionable prerequisite.
+Use `atlas catalog --journey ID --json` and read the owning module's `journeys.yaml`, `parity.yaml`, flow and referenced design guides. Flat projects keep parity rules directly in `.atlas/`. Check the expected profile, fixture and precondition against real evidence. Use the requested run ID or resolve a suitable completed run with `atlas runs --json`. If a capture just failed or skipped, say so and avoid silently selecting another. If no suitable run exists, use `capture-screens` or provide its first actionable prerequisite.
 
 Run `atlas compare --run ID --json` for each selected capture. Add `--baseline OLD_ID` when requested. Verify the commit, journey, profiles and matching states. Identify requested platforms absent from the capture and baseline states without matches. If only one profile is present, explain which comparison is impossible and guide the user to a combined capture.
 

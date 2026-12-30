@@ -5,6 +5,8 @@ description: Guide generation and verification of OpenPencil journey and parity 
 
 ## Check the inputs
 
+Resolve the requested module or journey with `atlas catalog --module NAME --json` or `atlas catalog --journey ID --json`. Compare its ordered screens and supported profiles to the selected manifests. Group verified runs for a module in one sync when useful. Preserve their revisions and report missing fixtures separately. Catalog entries alone cannot populate a board.
+
 Confirm the project root. Resolve the requested capture with `atlas runs --json` and inspect `atlas compare --run ID --json`. Check the intended journeys and profiles against actual coverage. A failed or skipped capture has no new boards to sync. If no appropriate run exists, use `capture-screens` or give its first concrete prerequisite. If a partial board would be useful, state which profiles or steps will be absent.
 
 ## Generate and verify

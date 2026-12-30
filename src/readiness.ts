@@ -153,10 +153,13 @@ export async function guidance(
   const available = web.filter((name) => checks[name]?.state === 'detected')
   if (!live || nextSteps.length)
     nextSteps.push('Run atlas doctor --live' + scope + ' --json after setup.')
-  if (required.chromium && available.length) {
+  const firstWeb = p.journeys.find((id) =>
+    available.every((name) => (p.config.journeys[id].profiles ?? p.profiles).includes(name)),
+  )
+  if (required.chromium && available.length && firstWeb) {
     nextSteps.push(
       'After confirming the local app and test data, run atlas capture --journey ' +
-        p.journeys[0] +
+        firstWeb +
         ' --profile ' +
         available.join(',') +
         portFlag +

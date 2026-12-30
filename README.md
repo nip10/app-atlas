@@ -82,6 +82,39 @@ order-details:
     - Check the native overflow menu before reporting a missing action.
 ```
 
+## Organize a larger catalog
+
+Keep the project, profile definitions, guidelines, shared paths and design directory in `.atlas/config.yaml`. Replace inline journeys with an ordered list such as `modules: [accounts, orders]`. Move each journey and its parity rules and flows into one module. A project can also keep the existing flat layout. Avoid mixing the layouts.
+
+```text
+.atlas/modules/orders/
+  journeys.yaml
+  parity.yaml
+  flows/
+    orders.flow.yaml
+    orders-phone.flow.yaml
+```
+
+```yaml
+# .atlas/modules/orders/journeys.yaml
+orders:
+  title: Inspect an order
+  profiles: [desktop, phone]
+  fixture: buyer
+  precondition: A paid order with a receipt
+  screens: [orders, order-details]
+  flows: { phone: orders-phone }
+  sources: [src/orders]
+```
+
+Each module maps journey IDs directly to definitions and has an optional `parity.yaml` in the same format as a flat project. Keep journey IDs, Trazo flow names and parity rule keys unique across modules. Trazo recursively reads the module flows. No generated copy is needed.
+
+Use `atlas catalog --json` to see the configured screens and each supported profile's flow path and fixture. Narrow it with `--module orders`, `--journey orders` or `--profile phone`. Use `atlas catalog --changed --base main --json` to inspect the scope of a branch before capture. Catalog discovery works offline without starting an app. It does not imply a successful capture.
+
+Omit `profiles` for journeys available on every profile. An optional `fixture` names a synthetic starting state, or maps each supported profile to one name. Use `precondition` for setup details. Atlas records those requirements and rejects mixed fixture names within a profile. Supply the actual data and split runs by prerequisites. For an explicit profile list every selected journey must support every selected profile. Without a list, capture uses the profiles common to the selection.
+
+For a UI change update its module and any coverage index in the feature PR. Keep proposals in an OpenPencil working copy. Verify the implemented states with Trazo before handing off generated boards. Modular runs retain the selected journey definitions under `catalog` in the manifest and comparison output. The fixture name records the intended role. Verify the actual session separately. Rerun `atlas init` to refresh both managed agent guides.
+
 ## Capture and review
 
 Start each local web server yourself. Boot dedicated simulators or emulators and install the test builds. Align data, account, feature flags, theme and locale. A phone browser profile captures responsive web. Native profiles exercise the installed app.
@@ -142,7 +175,7 @@ atlas capture --changed --base origin/main --profile desktop,phone --json
 atlas compare --run "$RUN_ID" --fail-on-missing --json
 ```
 
-The default base is HEAD. Source mappings are files or directory prefixes relative to the project root. Shared, unmapped and config changes run all journeys. Untracked files count. Exit code 2 from compare indicates missing explicit checks when the flag is set. Other differences are review suggestions. A PR agent can summarize findings from JSON and the images without uploading evidence or posting anything automatically.
+The default base is HEAD. Source mappings are files or directory prefixes relative to the project root. Module edits select journeys in that module. Shared, unmapped and project config changes select all journeys. Untracked files count. Use explicit journey and profile filters to separate fixtures. Exit code 2 from compare indicates missing explicit checks when the flag is set. Other differences are review suggestions. A PR agent can summarize findings from JSON and the images without uploading evidence or posting anything automatically.
 
 ## Agent skills
 
