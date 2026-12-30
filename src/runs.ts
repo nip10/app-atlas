@@ -20,6 +20,7 @@ export interface Run {
   git: ReturnType<typeof revision>
   profiles: string[]
   platforms: Record<string, Profile['platform']>
+  trazo?: Record<string, string>
   journeys: Record<string, { title: string; screens: string[] }>
   partial: boolean
   shots: Shot[]
@@ -63,6 +64,11 @@ export function newRun(p: Project, profiles: string[], journeys: string[]): Run 
   }
 }
 export const runDir = (p: Project, id: string) => join(p.storage, 'runs', id)
+export function selectedRuns(ids: string) {
+  const selected = ids.split(',').map((id) => id.trim())
+  if (selected.some((id) => !id)) throw new Error('Provide completed capture IDs with --run.')
+  return [...new Set(selected)]
+}
 export function openRun(p: Project, id?: string) {
   const parent = join(p.storage, 'runs')
   const ids = existsSync(parent)

@@ -1,7 +1,17 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { cpSync, existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
@@ -11,6 +21,9 @@ import { promisify } from 'node:util'
 import { initialize, loadProject, overrideWebPort, read } from '../src/project.ts'
 import { doctor } from '../src/integrations/trazo.ts'
 import { guidance } from '../src/readiness.ts'
+import { openRun } from '../src/runs.ts'
+import { review } from '../src/integrations/review.ts'
+import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 
 const sandbox = mkdtempSync(join(tmpdir(), 'atlas-init-'))
 process.env.ATLAS_HOME = join(sandbox, 'data')
@@ -43,8 +56,16 @@ test('plain init creates both guides, explains next steps and leaves the second 
       'explore-design',
     ])
       assert(text.includes(skill))
-    for (const instruction of ['.atlas/SETUP.md', '--web-port', 'atlas device'])
+    for (const instruction of [
+      '.atlas/SETUP.md',
+      '--web-port',
+      'atlas device',
+      'atlas review --run',
+      'Trazo',
+      'OpenPencil',
+    ])
       assert(text.includes(instruction))
+    assert(!text.includes('atlas report'))
     assert.equal(text.split(begin).length, 2)
   }
   const again = init(root)
@@ -198,9 +219,10 @@ test('live device checks inspect simulators and emulators only and explain missi
   }
 })
 
-test('doctor and capture use the temporary port only for this invocation', async () => {
+test('temporary port captures feed one Trazo history and grouped OpenPencil boards', async () => {
   const root = folder()
   cpSync(join(import.meta.dirname, '../examples/demo'), root, { recursive: true })
+  appendFileSync(join(root, '.atlas/config.yaml'), '\ndirectory: boards\n')
   const server = httpServer((_req, res) => {
     res.setHeader('content-type', 'text/html')
     res.end(read(join(root, 'index.html')))
@@ -221,8 +243,59 @@ test('doctor and capture use the temporary port only for this invocation', async
       ),
     )
     const { stdout } = await promisify(execFile)(process.execPath, [cli, 'capture', ...flags])
-    assert.equal(JSON.parse(stdout).shots, 4)
+    const first = JSON.parse(stdout)
+    assert.equal(first.shots, 4)
     assert.equal(loadProject(root).config.profiles.desktop.url, 'http://127.0.0.1:41731')
+    const p = loadProject(root)
+    const legacy = openRun(p, first.id)
+    delete legacy.run.trazo
+    writeFileSync(first.manifest, JSON.stringify(legacy.run))
+    const initial = await review(p, [first.id])
+    try {
+      assert.equal(initial.shots, 4)
+      const second = JSON.parse(
+        (await promisify(execFile)(process.execPath, [cli, 'capture', '--profile', 'phone', ...flags]))
+          .stdout,
+      )
+      const ids = [first.id, second.id]
+      const combined = await review(p, ids)
+      assert.equal(combined.pid, initial.pid)
+      assert.equal(combined.started, false)
+      assert.equal(combined.shots, 6)
+      const model = (await (await fetch(new URL('/model.json', combined.url))).json()) as {
+        runs: unknown[]
+        captures: { image: string }[]
+      }
+      assert.equal(model.runs.length, 3)
+      assert.equal(model.captures.length, 6)
+      const args = [cli, 'sync', '--run', ids.join(','), '--root', root, '--json']
+      const boards = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }))
+      assert.deepEqual(boards.ids, ids)
+      for (const file of [boards.journeys, boards.parity]) {
+        assert(file.startsWith(join(p.design, 'runs', 'group-')))
+        const graph = await parseFigFile(readFileSync(file))
+        const nodes = graph.getChildren(graph.getPages()[0].id)
+        assert.equal(nodes.filter((n) => n.type === 'RECTANGLE').length, 6)
+        assert.equal(
+          nodes.filter((n) => n.type === 'CONNECTOR').length,
+          file === boards.journeys ? 3 : 0,
+        )
+        for (const id of ids) assert(nodes.some((n) => n.name.includes(id)))
+      }
+      await assert.rejects(review(p, [first.id, 'unfinished']), /No completed capture/)
+      await assert.rejects(review({ ...p, workspace: 'other' }, [first.id]), /another workspace/)
+      const { image } = model.captures[0]
+      rmSync(join(p.storage, 'review', 'objects', image.slice(0, 2), image.slice(2) + '.webp'))
+      await assert.rejects(review(p, ids), /Missing Trazo object/)
+      const { run } = openRun(p, second.id)
+      run.trazo!.phone = 'missing'
+      writeFileSync(second.manifest, JSON.stringify(run))
+      await assert.rejects(review(p, [second.id]), /matching Trazo run/)
+      writeFileSync(join(legacy.dir, legacy.run.shots[0].tree), '{}')
+      await assert.rejects(review(p, [first.id]), /matching Trazo run/)
+    } finally {
+      process.kill(initial.pid, 'SIGTERM')
+    }
   } finally {
     server.close()
   }

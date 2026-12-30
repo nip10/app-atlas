@@ -141,15 +141,31 @@ test('pair by state, tolerate native role changes, keep incomplete runs out of h
   assert.throws(() => openRun(p, '../unfinished'), /No completed/)
 })
 
-test('real browser capture, review filters, OpenPencil round trip and edit protection', async () => {
+test('real browser capture, Trazo, explicit export and protected OpenPencil boards', async (t) => {
   const demo = invoke(sandbox, 'demo')
   assert.equal(demo.capture.shots, 4)
   assert.deepEqual(demo.capture.nextSteps, [
     'atlas compare --run ' + demo.capture.id + ' --json',
-    'atlas report --run ' + demo.capture.id + ' --json',
+    'atlas review --run ' + demo.capture.id + ' --json',
+    'atlas sync --run ' + demo.capture.id + ' --json',
   ])
   const p = loadProject(demo.root)
   const review = compare(p)
+  assert.equal(existsSync(join(review.dir, 'report.html')), false)
+  assert.match(demo.review, /atlas review --root/)
+  assert.throws(() => invoke(p.root, 'review'), /Command failed/)
+  assert.throws(() => invoke(p.root, 'review', '--run', review.id + ',', '--stop'), /Command failed/)
+  const native = invoke(p.root, 'review', '--run', review.id)
+  t.after(() => {
+    assert.deepEqual(invoke(p.root, 'review', '--stop'), { stopped: true, pid: native.pid })
+    assert.deepEqual(invoke(p.root, 'review', '--stop'), { stopped: false })
+  })
+  assert.equal(native.shots, 4)
+  assert.equal(native.started, true)
+  assert.deepEqual(
+    native.runs.map((r: { native: string }) => r.native),
+    Object.values(demo.capture.trazo),
+  )
   assert.equal(review.missing, 1)
   assert.equal(review.differences, 0)
   assert.deepEqual(review.rows[1].captures[1].missing, ['Export statement'])
@@ -166,7 +182,22 @@ test('real browser capture, review filters, OpenPencil round trip and edit prote
     const page = await b.newPage()
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
-    await page.goto(pathToFileURL(demo.report.file).href)
+    await page.goto(native.url)
+    await page.waitForFunction(
+      () => Array.from(document.images).filter((img) => img.naturalWidth > 0).length >= 2,
+      undefined,
+      { timeout: 10000 },
+    )
+    const model = await (await page.request.get(new URL('/model.json', native.url).href)).json()
+    assert.equal(model.profiles.length, 2)
+    for (const shot of model.captures) {
+      for (const file of [shot.image + '.webp', shot.tree + '.json']) {
+        const response = await page.request.get(new URL('/objects/' + file, native.url).href)
+        assert(response.ok())
+      }
+    }
+    const report = invoke(p.root, 'report', '--run', review.id)
+    await page.goto(pathToFileURL(report.file).href)
     assert.equal(await page.locator('article').count(), 4)
     await page.locator('#filter').check()
     assert.equal(await page.locator('section:visible').count(), 1)
