@@ -26,7 +26,8 @@ import {
 } from '../src/baseline.ts'
 import { compare, compareShared } from '../src/compare.ts'
 import { syncShared } from '../src/integrations/openpencil.ts'
-import { loadProject, read, type Project } from '../src/project.ts'
+import { catalog, loadProject, read, type Project } from '../src/project.ts'
+import { capture } from '../src/integrations/trazo.ts'
 import { newRun, runDir } from '../src/runs.ts'
 
 const tmp = mkdtempSync(join(tmpdir(), 'atlas-baseline-'))
@@ -150,6 +151,70 @@ test('shared captures outlive their worktree and prefer clean, newer, merged rev
   assert.deepEqual(updateBaseline(p, [latest]).updated, ['accounts/phone'])
   assert.deepEqual(baselineStatus(p).outdated, [])
   assert.deepEqual(readdirSync(join(baselineDir(p), 'shots/phone/accounts')), [latest])
+})
+
+test('changed targets and shared freshness use the same client roots', async () => {
+  const { root } = project('clients')
+  const file = '.atlas/config.yaml'
+  const config =
+    read(join(root, file)) +
+    [
+      'shared: [src/web/ui, src/app/ui, src/common]',
+      'sourceProfiles:',
+      '  src/web: [phone]',
+      '  src/app: [ios]',
+      '',
+    ].join('\n')
+  const base = commit(root, file, config)
+  const p = loadProject(root)
+  p.config.journeys.accounts.sources.push('src/web/bank', 'src/app/bank')
+  updateBaseline(p, [
+    await record(p, 'accounts', 'phone', 'red'),
+    await record(p, 'accounts', 'ios', 'blue'),
+  ])
+  const targets = (profile?: string) =>
+    catalog(p, { changed: true, base, profile }).journeys.flatMap((j) =>
+      j.targets.map((t) => j.id + '/' + t.profile),
+    )
+  const check = (path: string, expected: string[], stale: string[]) => {
+    run(root, 'checkout', '-q', '--detach', base)
+    commit(root, path, 'change')
+    assert.deepEqual(targets(), expected)
+    assert.deepEqual(baselineStatus(p).outdated, stale)
+  }
+  const phone = ['accounts/phone', 'export/phone', 'past/phone']
+  const ios = ['accounts/ios', 'past/ios']
+  const both = ['accounts/phone', 'accounts/ios']
+  check('src/web/ui/card.ts', phone, [both[0]])
+  assert.deepEqual(targets('ios'), [])
+  assert.equal((await capture(p, { changed: true, base, profile: 'ios' })).skipped, true)
+  commit(root, 'src/app/bank/list.ts', 'another change')
+  assert.deepEqual(targets(), [...both, 'export/phone', 'past/phone'])
+  assert.deepEqual(baselineStatus(p).outdated, both)
+  await assert.rejects(capture(p, { changed: true, base }), /split captures/)
+  check('src/app/ui/card.ts', ios, [both[1]])
+  check('src/web/bank/page.ts', [both[0]], [both[0]])
+  check('src/app/bank/list.ts', [both[1]], [both[1]])
+  check('src/bank/common.ts', both, both)
+  check('src/common/colors.ts', [...both, 'export/phone', 'past/phone', 'past/ios'], both)
+  check('src/website/new.ts', [...both, 'export/phone', 'past/phone', 'past/ios'], [])
+  writeFileSync(join(root, file), config.replace('src/web:', '../web:'))
+  assert.throws(() => loadProject(root), /project-relative/)
+  writeFileSync(join(root, file), config.replace('[ios]', '[typo]'))
+  assert.throws(() => loadProject(root), /source profile/i)
+})
+
+test('client scopes do not clear stale warnings on captures of uncommitted changes', async () => {
+  const p = project('drafts')
+  p.config.sourceProfiles = { web: ['phone'] }
+  p.config.shared = ['web/ui']
+  writeFileSync(join(p.root, 'draft.txt'), 'draft')
+  await record(p, 'accounts', 'ios', 'red')
+  importBaseline(p)
+  commit(p.root, 'web/ui/card.ts', 'change')
+  const status = baselineStatus(p)
+  assert.deepEqual(status.uncommitted, ['accounts/ios'])
+  assert.deepEqual(status.outdated, ['accounts/ios'])
 })
 
 test('a release merge counts as merged only when it adds nothing of its own', async () => {

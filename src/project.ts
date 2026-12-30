@@ -52,6 +52,7 @@ export const settings = z.strictObject({
   guidelines: z.array(label).default([]),
   directory: label.optional(),
   shared: z.array(label).default([]),
+  sourceProfiles: z.record(label, z.array(slug).min(1)).default({}),
 })
 const expectations = z.record(
   slug,
@@ -149,6 +150,12 @@ export function loadProject(root: string) {
   const journeys = Object.keys(config.journeys)
   if (!profiles.length || !journeys.length)
     throw new Error('Configure at least one profile and one journey.')
+  for (const [path, names] of Object.entries(config.sourceProfiles)) {
+    if (path.includes('\\') || path.split('/').some((s) => !s || s === '.' || s === '..'))
+      throw new Error('Use a project-relative source path without a trailing slash: ' + path)
+    if (new Set(names).size !== names.length || names.some((name) => !profiles.includes(name)))
+      throw new Error('Unknown or repeated source profile for ' + path)
+  }
   const screens = new Set<string>()
   for (const [name, j] of Object.entries(config.journeys)) {
     if (new Set(j.screens).size !== j.screens.length)
@@ -215,14 +222,14 @@ export function catalog(
   if (filter.base !== undefined && !filter.changed) throw new Error('--base requires --changed')
   const modules = select(p.config.modules ?? [], filter.module)
   const profiles = select(p.profiles, filter.profile)
-  const dirty = filter.changed ? changed(p, filter.base) : p.journeys
+  const dirty = filter.changed ? affectedTargets(p, changedPaths(p, filter.base)) : undefined
   const journeys = select(p.journeys, filter.journey).flatMap((id) => {
-    if (!dirty.includes(id)) return []
     const module = p.moduleFor.get(id)
     if (module && !modules.includes(module)) return []
     const j = p.config.journeys[id]
     const targets = profiles
       .filter((k) => !j.profiles || j.profiles.includes(k))
+      .filter((k) => !dirty || dirty.get(id)?.has(k))
       .map((profile) => ({
         profile,
         flow: relative(p.root, flowPath(p, id, profile)),
@@ -282,27 +289,55 @@ export function overrideWebPort(p: Project, port: string, filter?: string) {
 
 export const touches = (f: string, pattern: string) =>
   f === pattern || f.startsWith(pattern.replace(/\/$/, '') + '/')
-export function affected(p: Project, paths: string[]) {
-  if (!paths.length) return []
-  const hits = new Set<string>()
+// A scope narrows mapped sources only. Unscoped paths keep their original coverage.
+export function sourceProfiles(p: Project, file: string) {
+  const names = Object.entries(p.config.sourceProfiles)
+    .filter(([root]) => touches(file, root))
+    .flatMap(([, profiles]) => profiles)
+  return names.length ? names : p.profiles
+}
+function affectedTargets(p: Project, paths: string[]) {
+  const hits = new Map<string, Set<string>>()
+  function add(id: string, profiles: string[]) {
+    const supported = p.config.journeys[id].profiles ?? p.profiles
+    for (const profile of profiles)
+      if (supported.includes(profile)) {
+        if (!hits.has(id)) hits.set(id, new Set())
+        hits.get(id)!.add(profile)
+      }
+  }
   for (const f of paths) {
     const module = /^\.atlas\/modules\/([^/]+)\//.exec(f)?.[1]
     if (module && p.config.modules?.includes(module)) {
-      for (const [id, owner] of p.moduleFor) if (owner === module) hits.add(id)
+      for (const [id, owner] of p.moduleFor) if (owner === module) add(id, p.profiles)
       continue
     }
-    if (f.startsWith('.atlas/') || p.config.shared.some((dir) => touches(f, dir))) return p.journeys
-    const names = p.journeys.filter((id) => p.config.journeys[id].sources.some((dir) => touches(f, dir)))
-    if (!names.length) return p.journeys
-    for (const id of names) hits.add(id)
+    const names = p.config.shared.some((dir) => touches(f, dir))
+      ? p.journeys
+      : p.journeys.filter((id) => p.config.journeys[id].sources.some((dir) => touches(f, dir)))
+    if (f.startsWith('.atlas/') || !names.length) {
+      for (const id of p.journeys) add(id, p.profiles)
+      return hits
+    }
+    const profiles = sourceProfiles(p, f)
+    for (const id of names) add(id, profiles)
   }
-  return p.journeys.filter((id) => hits.has(id) || !p.config.journeys[id].sources.length)
+  if (paths.length)
+    for (const id of p.journeys) if (!p.config.journeys[id].sources.length) add(id, p.profiles)
+  return hits
 }
-export function changed(p: Project, base = 'HEAD') {
+export function affected(p: Project, paths: string[]) {
+  const hits = affectedTargets(p, paths)
+  return p.journeys.filter((id) => hits.has(id))
+}
+function changedPaths(p: Project, base = 'HEAD') {
   const ref = git(p.root, 'rev-parse', '--verify', '--end-of-options', base + '^{commit}')
   const diff = git(p.root, 'diff', '--relative', '--no-renames', '--name-only', '-z', ref, '--', '.')
   const added = git(p.root, 'ls-files', '--others', '--exclude-standard', '-z', '--', '.')
-  return affected(p, (diff + added).split('\0').filter(Boolean))
+  return (diff + added).split('\0').filter(Boolean)
+}
+export function changed(p: Project, base = 'HEAD') {
+  return affected(p, changedPaths(p, base))
 }
 
 export function initialize(root: string, project?: string, preset?: string) {

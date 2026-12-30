@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { atomic, lock, openRun, type Run, type Shot } from './runs.ts'
-import { catalog, git, read, touches, type Project } from './project.ts'
+import { catalog, git, read, sourceProfiles, touches, type Project } from './project.ts'
 
 // The newest merged capture of every journey on every profile. It belongs to the
 // project rather than a checkout, so deleting a worktree never loses it.
@@ -330,7 +330,10 @@ export function sharedRun(p: Project, filter: Filter = {}) {
       const outdated =
         !files ||
         files.some(
-          (f) => !j.sources.length || [...j.sources, ...p.config.shared].some((s) => touches(f, s)),
+          (f) =>
+            !j.sources.length ||
+            ([...j.sources, ...p.config.shared].some((s) => touches(f, s)) &&
+              (dirty || sourceProfiles(p, f).includes(profile))),
         )
       return entry.shots.map((s) => ({
         ...s,

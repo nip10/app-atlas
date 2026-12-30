@@ -43,13 +43,20 @@ profiles:
   ios: { platform: ios, appId: dev.example.shop, scheme: shop }
   android: { platform: android, appId: dev.example.shop, scheme: shop }
 guidelines: [DESIGN.md]
-shared: [src/ui]
+shared: [src/ui, clients/web/ui, clients/app/ui]
+sourceProfiles:
+  clients/web: [desktop, phone]
+  clients/app: [ios, android]
 journeys:
   orders:
     title: Inspect an order
     screens: [orders, order-details]
-    sources: [src/orders]
+    sources: [src/orders, clients/web/orders, clients/app/orders]
 ```
+
+In a multi-client project, optional `sourceProfiles` limits a mapped file or directory to specific profiles. Use project-relative paths without a trailing slash. The example keeps `src/ui` shared across every client. Edits in `clients/web/ui` affect only browsers. An edit in `clients/app/orders` affects only the native orders journey. Overlapping roots include the union of their profiles. Keep shared dependencies outside restricted roots.
+
+The same limits apply to `catalog --changed`, `capture --changed` and the freshness of clean shared captures. Unmapped changes still select all journeys for review. Split changed journeys with different profile sets into separate captures. Explicit captures without `--changed` keep the configured profile support.
 
 ```yaml
 # .atlas/flows/orders.flow.yaml

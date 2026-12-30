@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { stringify, parse } from 'yaml'
 import sharp from 'sharp'
 import { chromium } from 'playwright'
-import { catalog, changed, flowFor, flowPath, select, read, type Project } from '../project.ts'
+import { catalog, flowFor, flowPath, select, read, type Project } from '../project.ts'
 import { guidance, needsNativeConfig, type NativeTargets } from '../readiness.ts'
 import { atomic, lock, newRun, runDir, type Shot } from '../runs.ts'
 
@@ -232,8 +232,8 @@ async function save(
 
 export async function capture(p: Project, options: Options = {}) {
   const requested = select(p.profiles, options.profile)
-  const dirty = options.changed ? changed(p, options.base) : p.journeys
-  const journeys = select(p.journeys, options.journey).filter((k) => dirty.includes(k))
+  const scope = options.changed ? catalog(p, options).journeys : undefined
+  const journeys = scope ? scope.map((j) => j.id) : select(p.journeys, options.journey)
   if (!journeys.length)
     return {
       skipped: true,
@@ -244,10 +244,17 @@ export async function capture(p: Project, options: Options = {}) {
     }
   // A run has a rectangular journey/profile matrix. Never attempt a native-only
   // flow in a browser or silently omit an explicitly requested profile.
-  const names = requested.filter((profile) =>
-    journeys.every((id) => (p.config.journeys[id].profiles ?? p.profiles).includes(profile)),
+  const names = scope
+    ? requested.filter((profile) => scope.some((j) => j.targets.some((t) => t.profile === profile)))
+    : requested.filter((profile) =>
+        journeys.every((id) => (p.config.journeys[id].profiles ?? p.profiles).includes(profile)),
+      )
+  if (
+    !names.length ||
+    (scope
+      ? scope.some((j) => j.targets.length !== names.length)
+      : options.profile !== undefined && names.length !== requested.length)
   )
-  if (!names.length || (options.profile !== undefined && names.length !== requested.length))
     throw new Error(
       'Unsupported journey/profile combination. Use atlas catalog --json and split captures by supported profile and fixture.',
     )
